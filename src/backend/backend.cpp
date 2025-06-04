@@ -141,7 +141,7 @@ void CBackend::multiHeadAttention(int pos, int seqLen, int nHeads, float *sq,
                                   int headSize, int loff)
 {
   const int threads = 64;
-  size_t shmem = headSize * sizeof(float);
+  size_t shmem = headSize * 3 * sizeof(float);
   hipLaunchKernelGGL(fused_mha_kernel, dim3(nHeads), dim3(threads), shmem, 0,
                      sq, key_cache, value_cache, sxb, pos, seqLen, kvDim, kvMul,
                      headSize, loff);
