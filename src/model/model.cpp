@@ -10,16 +10,18 @@
 #include <iostream>
 #include <sys/mman.h>
 
-#define HIP_CHECK(err)                                                         \
-  {                                                                            \
-    if (err != hipSuccess) {                                                   \
-      fprintf(stderr, "HIP Error: %s in %s at line %d\n",                      \
-              hipGetErrorString(err), __FILE__, __LINE__);                     \
-      exit(-1);                                                                \
-    }                                                                          \
+#define HIP_CHECK(err)                                     \
+  {                                                        \
+    if (err != hipSuccess)                                 \
+    {                                                      \
+      fprintf(stderr, "HIP Error: %s in %s at line %d\n",  \
+              hipGetErrorString(err), __FILE__, __LINE__); \
+      exit(-1);                                            \
+    }                                                      \
   }
 
-void printMemoryUsage(const char *label) {
+void printMemoryUsage(const char *label)
+{
   size_t freeMem, totalMem;
   hipMemGetInfo(&freeMem, &totalMem);
   std::cout << label << ": Free memory = " << freeMem / 1024 / 1024
@@ -28,35 +30,42 @@ void printMemoryUsage(const char *label) {
 
 CModel::~CModel() { freeModel(); }
 
-int compareTokens(const void *a, const void *b) {
+int compareTokens(const void *a, const void *b)
+{
   return strcmp(static_cast<const CTokenIndex *>(a)->token,
                 static_cast<const CTokenIndex *>(b)->token);
 }
 
 int getTokenIndex(const char *str, CTokenIndex *vocabSortedList,
-                  int vocabSize) {
+                  int vocabSize)
+{
   CTokenIndex tok{str};
   CTokenIndex *res = static_cast<CTokenIndex *>(bsearch(
       &tok, vocabSortedList, vocabSize, sizeof(CTokenIndex), compareTokens));
   return res != nullptr ? res->id : -1;
 }
 void CModel::encode(CTokenizer *tokenizer, std::string text, int8_t bos,
-                    int8_t eos, int *tokens, int *numTokens) {
-  if (text.empty()) {
+                    int8_t eos, int *tokens, int *numTokens)
+{
+  if (text.empty())
+  {
     std::cerr << "[ERROR:] Text input is empty and cannot be processed.\n"
               << std::endl;
     exit(EXIT_FAILURE);
   }
-  if (tokenizer == nullptr || tokens == nullptr || numTokens == nullptr) {
+  if (tokenizer == nullptr || tokens == nullptr || numTokens == nullptr)
+  {
     std::cerr << "[ERROR:] Invalid input arguments detected. Ensure tokenizer, "
                  "tokens, and numTokens are properly initialized.\n"
               << std::endl;
     exit(EXIT_FAILURE);
   }
-  if (tokenizer->vocabSortedList == nullptr) {
+  if (tokenizer->vocabSortedList == nullptr)
+  {
     tokenizer->vocabSortedList = static_cast<CTokenIndex *>(
         malloc(tokenizer->vocabSize * sizeof(CTokenIndex)));
-    for (int i = 0; i < tokenizer->vocabSize; i++) {
+    for (int i = 0; i < tokenizer->vocabSize; i++)
+    {
       tokenizer->vocabSortedList[i].token = tokenizer->vocab[i];
       tokenizer->vocabSortedList[i].id = i;
     }
@@ -73,63 +82,76 @@ void CModel::encode(CTokenizer *tokenizer, std::string text, int8_t bos,
   if (bos)
     tokens[(*numTokens)++] = 1;
 
-  if (text[0] != '\0') {
+  if (text[0] != '\0')
+  {
     int dummyPrefix =
         getTokenIndex(" ", tokenizer->vocabSortedList, tokenizer->vocabSize);
     tokens[(*numTokens)++] = dummyPrefix;
   }
 
-  for (size_t i = 0; i < text.size(); ++i) {
+  for (size_t i = 0; i < text.size(); ++i)
+  {
     char currentChar = text[i];
-    if ((currentChar & 0xC0) != 0x80) {
+    if ((currentChar & 0xC0) != 0x80)
+    {
       strLen = 0;
     }
 
     strBuffer[strLen++] = currentChar;
     strBuffer[strLen] = '\0';
 
-    if (i + 1 < text.size() && (text[i + 1] & 0xC0) == 0x80 && strLen < 4) {
+    if (i + 1 < text.size() && (text[i + 1] & 0xC0) == 0x80 && strLen < 4)
+    {
       continue;
     }
 
     int id = getTokenIndex(strBuffer, tokenizer->vocabSortedList,
                            tokenizer->vocabSize);
 
-    if (id != -1) {
+    if (id != -1)
+    {
       tokens[(*numTokens)++] = id;
-    } else {
+    }
+    else
+    {
 
       // +3: <unk>, <s>, </s>
-      for (size_t i = 0; i < strLen; i++) {
+      for (size_t i = 0; i < strLen; i++)
+      {
         tokens[(*numTokens)++] = static_cast<unsigned char>(strBuffer[i]) + 3;
       }
     }
     strLen = 0;
   }
 
-  while (true) {
+  while (true)
+  {
     float bestScore = -1e10;
     int bestId = -1;
     int bestIdx = -1;
 
-    for (int i = 0; i < (*numTokens - 1); i++) {
+    for (int i = 0; i < (*numTokens - 1); i++)
+    {
       sprintf(strBuffer, "%s%s", tokenizer->vocab[tokens[i]],
               tokenizer->vocab[tokens[i + 1]]);
       int id = getTokenIndex(strBuffer, tokenizer->vocabSortedList,
                              tokenizer->vocabSize);
-      if (id != -1 && tokenizer->vocabScores[id] > bestScore) {
+      if (id != -1 && tokenizer->vocabScores[id] > bestScore)
+      {
         bestScore = tokenizer->vocabScores[id];
         bestId = id;
         bestIdx = i;
       }
     }
 
-    if (bestIdx == -1) {
+    if (bestIdx == -1)
+    {
       break;
     }
 
     tokens[bestIdx] = bestId;
-    for (int i = bestIdx + 1; i < (*numTokens - 1); i++) {
+    for (int i = bestIdx + 1; i < (*numTokens - 1); i++)
+    {
       tokens[i] = tokens[i + 1];
     }
     (*numTokens)--;
@@ -141,27 +163,32 @@ void CModel::encode(CTokenizer *tokenizer, std::string text, int8_t bos,
   delete[] strBuffer;
 }
 
-char *CModel::decode(CTokenizer *tokenizer, int previousToken, int token) {
+char *CModel::decode(CTokenizer *tokenizer, int previousToken, int token)
+{
   char *piece = tokenizer->vocab[token];
 
-  if (previousToken == 1 && piece[0] == ' ') {
+  if (previousToken == 1 && piece[0] == ' ')
+  {
     piece++;
   }
   unsigned char byteVal;
-  if (sscanf(piece, "<0x%02hhX>", &byteVal) == 1) {
+  if (sscanf(piece, "<0x%02hhX>", &byteVal) == 1)
+  {
     piece = reinterpret_cast<char *>(tokenizer->bytePieces) + byteVal * 2;
   }
   return piece;
 }
 
 void CModel::load(const std::string &checkpointPath, CModelConfig *modelConfig,
-                  int *fileDescriptor, float **data, ssize_t *totalFileSize) {
+                  int *fileDescriptor, float **data, ssize_t *totalFileSize)
+{
   std::cout << "[INFO:] Starting to load checkpoint file from: "
             << checkpointPath << std::endl;
 
   // Step 1: Open the checkpoint file
   std::ifstream fileStream(checkpointPath, std::ios::binary | std::ios::ate);
-  if (!fileStream) {
+  if (!fileStream)
+  {
     std::cerr << "[ERROR:] Unable to open checkpoint file: " << checkpointPath
               << std::endl;
     exit(EXIT_FAILURE);
@@ -176,7 +203,8 @@ void CModel::load(const std::string &checkpointPath, CModelConfig *modelConfig,
   // Step 3: Read the model configuration
   std::cout << "[INFO:] Reading model configuration..." << std::endl;
   fileStream.read(reinterpret_cast<char *>(modelConfig), sizeof(CModelConfig));
-  if (!fileStream) {
+  if (!fileStream)
+  {
     std::cerr << "[ERROR:] Unable to read model config" << std::endl;
     exit(EXIT_FAILURE);
   }
@@ -198,7 +226,8 @@ void CModel::load(const std::string &checkpointPath, CModelConfig *modelConfig,
   std::cout << "[INFO:] Opening file descriptor for memory mapping..."
             << std::endl;
   *fileDescriptor = open(checkpointPath.c_str(), O_RDONLY);
-  if (*fileDescriptor == -1) {
+  if (*fileDescriptor == -1)
+  {
     std::cerr << "[ERROR:] Unable to open file descriptor for: "
               << checkpointPath << std::endl;
     exit(EXIT_FAILURE);
@@ -209,7 +238,8 @@ void CModel::load(const std::string &checkpointPath, CModelConfig *modelConfig,
   std::cout << "[INFO:] Memory-mapping the file..." << std::endl;
   *data = static_cast<float *>(mmap(nullptr, *totalFileSize, PROT_READ,
                                     MAP_PRIVATE, *fileDescriptor, 0));
-  if (*data == MAP_FAILED) {
+  if (*data == MAP_FAILED)
+  {
     std::cerr << "[ERROR:] Unable to memory-map the file: " << checkpointPath
               << std::endl;
     exit(EXIT_FAILURE);
@@ -226,7 +256,8 @@ void CModel::load(const std::string &checkpointPath, CModelConfig *modelConfig,
   std::cout << "[INFO:] Weights mapping completed." << std::endl;
 }
 
-void CModel::initializeModel(const std::string checkpointPath) {
+void CModel::initializeModel(const std::string checkpointPath)
+{
   std::cout << "[INFO:] Initializing model with checkpoint: " << checkpointPath
             << std::endl;
   load(checkpointPath, &config, &fd, &data, &fileSize);
@@ -237,20 +268,24 @@ void CModel::initializeModel(const std::string checkpointPath) {
   std::cout << "[INFO:] Memory allocated for model state." << std::endl;
 }
 
-void CModel::freeModel() {
+void CModel::freeModel()
+{
 
-  if (data != MAP_FAILED) {
+  if (data != MAP_FAILED)
+  {
     munmap(data, fileSize);
   }
 
-  if (fd != -1) {
+  if (fd != -1)
+  {
     close(fd);
   }
 
   state.deallocateMemory();
 }
 
-float *CModel::forward(int token, int pos, CBackend *backend) {
+float *CModel::forward(int token, int pos, CBackend *backend)
+{
   CModelConfig *config = &this->config;
   CRunState *state = &this->state;
 
@@ -267,7 +302,8 @@ float *CModel::forward(int token, int pos, CBackend *backend) {
             embeddingDim * sizeof(float), hipMemcpyDeviceToDevice);
 
   // 1. 逐层执行 Transformer block
-  for (uint64_t layer = 0; layer < config->numLayers; ++layer) {
+  for (uint64_t layer = 0; layer < config->numLayers; ++layer)
+  {
     // 1.1 前置 RMSNorm
     backend->rmsnorm(state->branchActivation, state->currentActivation,
                      w_d.rmsAttWeight + layer * embeddingDim, embeddingDim);
@@ -294,20 +330,20 @@ float *CModel::forward(int token, int pos, CBackend *backend) {
 
     // 1.5 多头注意力 —— 用 single-kernel 替换原先的循环
     backend->multiHeadAttention(
-        pos,                    // 当前时间步 index
-        config->maxSeqLen,      // 最大序列长度
-        config->numHeads,       // 总 head 数
-        state->q,               // Q 张量：尺寸 [numHeads * headSize]
-        state->attentionScores, // 存放所有 head 的得分：尺寸 [numHeads *
-                                // maxSeqLen]
+        pos,                     // 当前时间步 index
+        config->maxSeqLen,       // 最大序列长度
+        config->numHeads,        // 总 head 数
+        state->q,                // Q 张量：尺寸 [numHeads * headSize]
+        state->attentionScores,  // 存放所有 head 的得分：尺寸 [numHeads *
+                                 // maxSeqLen]
         state->branchActivation, // 存放所有 head 的加权输出：尺寸 [numHeads *
                                  // headSize]
-        state->keyCache,   // 整个 key cache 基地址
-        state->valueCache, // 整个 value cache 基地址
-        kvDim,             // 每个 time-step 在 cache 中的跨步
-        kvHeadMultiplier,  // numHeads/numKvHeads
-        headSize,          // 每个 head 的维度
-        kvCacheOffset      // 本层在 keyCache/valueCache 中的偏移（loff）
+        state->keyCache,         // 整个 key cache 基地址
+        state->valueCache,       // 整个 value cache 基地址
+        kvDim,                   // 每个 time-step 在 cache 中的跨步
+        kvHeadMultiplier,        // numHeads/numKvHeads
+        headSize,                // 每个 head 的维度
+        kvCacheOffset            // 本层在 keyCache/valueCache 中的偏移（loff）
     );
 
     // 1.6 残差 + WO
@@ -355,13 +391,16 @@ float *CModel::forward(int token, int pos, CBackend *backend) {
 }
 
 inline void hipMallocAndCopy(void **devicePtr, void *hostPtr, size_t size,
-                             hipMemcpyKind direction) {
-  if (hipMalloc(devicePtr, size) != hipSuccess) {
+                             hipMemcpyKind direction)
+{
+  if (hipMalloc(devicePtr, size) != hipSuccess)
+  {
     std::cerr << "[ERROR:] Memory allocation failed!" << std::endl;
     exit(EXIT_FAILURE);
   }
 
-  if (hipMemcpy(*devicePtr, hostPtr, size, direction) != hipSuccess) {
+  if (hipMemcpy(*devicePtr, hostPtr, size, direction) != hipSuccess)
+  {
     std::cerr << "[ERROR:] Memory copy failed!" << std::endl;
     exit(EXIT_FAILURE);
   }
@@ -369,7 +408,8 @@ inline void hipMallocAndCopy(void **devicePtr, void *hostPtr, size_t size,
 }
 
 void CModel::mapWeights(CModelConfig *modelConfig, float *ptr,
-                        int sharedWeights) {
+                        int sharedWeights)
+{
   const int headSize = modelConfig->dim / modelConfig->numHeads;
   const uint64_t numLayers = modelConfig->numLayers;
   float *currentPtr = ptr;
@@ -442,12 +482,15 @@ void CModel::mapWeights(CModelConfig *modelConfig, float *ptr,
   currentPtr += modelConfig->dim;
 
   std::cout << "[INFO:] sharedWeights=" << sharedWeights << std::endl;
-  if (!sharedWeights) {
+  if (!sharedWeights)
+  {
     hipMallocAndCopy(reinterpret_cast<void **>(&w_d.wcls), currentPtr,
                      modelConfig->vocabSize * modelConfig->dim * sizeof(float),
                      hipMemcpyHostToDevice);
     std::cout << "[INFO:] sharedWeights copied!" << sharedWeights << std::endl;
-  } else {
+  }
+  else
+  {
     w_d.wcls = w_d.tokenEmbeddingTable;
     std::cout << "[INFO:] sharedWeights set!" << sharedWeights << std::endl;
   }
@@ -455,22 +498,23 @@ void CModel::mapWeights(CModelConfig *modelConfig, float *ptr,
 }
 
 void CModel::mapWeightsFast(const CModelConfig *cfg, const float *h_ptr,
-                            bool sharedWeights) {
+                            bool sharedWeights)
+{
   // -------- 0. 计算总大小（元素） --------
   const int headSize = cfg->dim / cfg->numHeads;
   const uint64_t nL = cfg->numLayers;
   size_t totalElems =
-      (size_t)cfg->vocabSize * cfg->dim                    // tokenEmbedding
-      + (size_t)nL * cfg->dim                              // rmsAtt
-      + (size_t)nL * cfg->dim * cfg->numHeads * headSize   // Wq
-      + (size_t)nL * cfg->dim * cfg->numKvHeads * headSize // Wk
-      + (size_t)nL * cfg->dim * cfg->numKvHeads * headSize // Wv
-      + (size_t)nL * cfg->numHeads * headSize * cfg->dim   // Wo
-      + (size_t)nL * cfg->dim                              // rmsFFN
-      + (size_t)nL * cfg->dim * cfg->feedForwardDim        // W1
-      + (size_t)nL * cfg->feedForwardDim * cfg->dim        // W2
-      + (size_t)nL * cfg->dim * cfg->feedForwardDim        // W3
-      + cfg->dim                                           // rmsFinal
+      (size_t)cfg->vocabSize * cfg->dim                           // tokenEmbedding
+      + (size_t)nL * cfg->dim                                     // rmsAtt
+      + (size_t)nL * cfg->dim * cfg->numHeads * headSize          // Wq
+      + (size_t)nL * cfg->dim * cfg->numKvHeads * headSize        // Wk
+      + (size_t)nL * cfg->dim * cfg->numKvHeads * headSize        // Wv
+      + (size_t)nL * cfg->numHeads * headSize * cfg->dim          // Wo
+      + (size_t)nL * cfg->dim                                     // rmsFFN
+      + (size_t)nL * cfg->dim * cfg->feedForwardDim               // W1
+      + (size_t)nL * cfg->feedForwardDim * cfg->dim               // W2
+      + (size_t)nL * cfg->dim * cfg->feedForwardDim               // W3
+      + cfg->dim                                                  // rmsFinal
       + (!sharedWeights ? (size_t)cfg->vocabSize * cfg->dim : 0); // Wcls
 
   size_t totalBytes = totalElems * sizeof(float);
@@ -481,7 +525,8 @@ void CModel::mapWeightsFast(const CModelConfig *cfg, const float *h_ptr,
   HIP_CHECK(hipMemcpyAsync(d_base, h_ptr, totalBytes, hipMemcpyHostToDevice,
                            0 /*default stream*/));
 
-  auto advance = [&](size_t elems) -> float * {
+  auto advance = [&](size_t elems) -> float *
+  {
     static size_t off = 0;
     float *p = d_base + off;
     off += elems;
@@ -500,9 +545,12 @@ void CModel::mapWeightsFast(const CModelConfig *cfg, const float *h_ptr,
   w_d.w3 = advance((size_t)nL * cfg->dim * cfg->feedForwardDim);
   w_d.rmsFinalWeight = advance(cfg->dim);
 
-  if (!sharedWeights) {
+  if (!sharedWeights)
+  {
     w_d.wcls = advance((size_t)cfg->vocabSize * cfg->dim);
-  } else {
+  }
+  else
+  {
     w_d.wcls = w_d.tokenEmbeddingTable;
   }
 
