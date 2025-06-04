@@ -250,3 +250,77 @@ __global__ void multi_head_attention_kernel(
         O[i] = v_acc;
     }
 }
+
+__global__ void fused_mha_kernel(
+    const float* __restrict__ q,
+    const float* __restrict__ k_cache,
+    const float* __restrict__ v_cache,
+    float* __restrict__ out,
+    int pos,
+    int seq_len,
+    int kv_dim,
+    int kv_mul,
+    int head_size,
+    int loff)
+{
+    extern __shared__ float q_shared[];
+    __shared__ float partial[BLOCK];
+    __shared__ float m_prev;
+    __shared__ float s_prev;
+
+    int h   = blockIdx.x;
+    int tid = threadIdx.x;
+    int step = blockDim.x;
+
+    const float* Q = q + h * head_size;
+    float* O       = out + h * head_size;
+
+    for (int i = tid; i < head_size; i += step)
+        q_shared[i] = Q[i];
+    if (tid == 0) {
+        m_prev = -1e30f;
+        s_prev = 0.f;
+    }
+    for (int i = tid; i < head_size; i += step)
+        O[i] = 0.f;
+    __syncthreads();
+
+    for (int t = 0; t <= pos; ++t) {
+        int base = loff + t * kv_dim + (h / kv_mul) * head_size;
+        float acc = 0.f;
+        for (int i = tid; i < head_size; i += step)
+            acc += q_shared[i] * k_cache[base + i];
+        partial[tid] = acc;
+        __syncthreads();
+
+        for (int s = step / 2; s > 0; s >>= 1) {
+            if (tid < s)
+                partial[tid] += partial[tid + s];
+            __syncthreads();
+        }
+
+        float score = partial[0] * rsqrtf((float)head_size);
+        if (tid == 0) {
+            float m_curr    = fmaxf(m_prev, score);
+            float alpha_prev  = expf(m_prev - m_curr);
+            float alpha_score = expf(score - m_curr);
+            m_prev = m_curr;
+            s_prev = s_prev * alpha_prev + alpha_score;
+            partial[0] = alpha_prev;
+            partial[1] = alpha_score;
+        }
+        __syncthreads();
+
+        float alpha_prev  = partial[0];
+        float alpha_score = partial[1];
+        for (int i = tid; i < head_size; i += step) {
+            float v = v_cache[base + i];
+            O[i] = O[i] * alpha_prev + v * alpha_score;
+        }
+        __syncthreads();
+    }
+
+    float inv_s = 1.f / s_prev;
+    for (int i = tid; i < head_size; i += step)
+        O[i] *= inv_s;
+}
