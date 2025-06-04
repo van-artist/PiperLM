@@ -264,7 +264,8 @@ __global__ void fused_mha_kernel(
     int loff)
 {
     extern __shared__ float q_shared[];
-    __shared__ float partial[BLOCK];
+    __shared__ typename hipcub::BlockReduce<float, BLOCK>::TempStorage rtemp;
+    __shared__ float params[2];
     __shared__ float m_prev;
     __shared__ float s_prev;
 
@@ -290,29 +291,22 @@ __global__ void fused_mha_kernel(
         float acc = 0.f;
         for (int i = tid; i < head_size; i += step)
             acc += q_shared[i] * k_cache[base + i];
-        partial[tid] = acc;
-        __syncthreads();
 
-        for (int s = step / 2; s > 0; s >>= 1) {
-            if (tid < s)
-                partial[tid] += partial[tid + s];
-            __syncthreads();
-        }
-
-        float score = partial[0] * rsqrtf((float)head_size);
+        float dot = hipcub::BlockReduce<float, BLOCK>(rtemp).Sum(acc);
         if (tid == 0) {
-            float m_curr    = fmaxf(m_prev, score);
-            float alpha_prev  = expf(m_prev - m_curr);
-            float alpha_score = expf(score - m_curr);
+            float score = dot * rsqrtf((float)head_size);
+            float m_curr     = fmaxf(m_prev, score);
+            float alpha_prev = expf(m_prev - m_curr);
+            float alpha_sc   = expf(score - m_curr);
             m_prev = m_curr;
-            s_prev = s_prev * alpha_prev + alpha_score;
-            partial[0] = alpha_prev;
-            partial[1] = alpha_score;
+            s_prev = s_prev * alpha_prev + alpha_sc;
+            params[0] = alpha_prev;
+            params[1] = alpha_sc;
         }
         __syncthreads();
 
-        float alpha_prev  = partial[0];
-        float alpha_score = partial[1];
+        float alpha_prev  = params[0];
+        float alpha_score = params[1];
         for (int i = tid; i < head_size; i += step) {
             float v = v_cache[base + i];
             O[i] = O[i] * alpha_prev + v * alpha_score;
