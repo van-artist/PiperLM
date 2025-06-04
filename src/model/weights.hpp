@@ -3,12 +3,11 @@
 struct Weights
 {
     float *tokenEmbeddingTable;
-    float *rmsAttWeight;
-    float *rmsFfnWeight;
-    float *wq;       
+    float *rmsAttWeight; // 注意力层的 RMS 权重
+    float *rmsFfnWeight; // 前馈网络层的 RMS 权重
+    float *wq;
     float *wk;
     float *wv;
-    float *w_qkv;    // 拼接后的 [Wq | Wk | Wv]
     float *wo;
     float *w1;
     float *w2;

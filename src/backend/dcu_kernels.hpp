@@ -43,8 +43,3 @@ __global__ void multi_head_attention_kernel(
     int loff
 );
 __global__ void rmsnorm_kernel(float *y, const float *x, const float *w, int n);
-__global__ void flash_attention_kernel(
-    const float* Q, const float* K, const float* V, const int N, const int d,
-    const int numHeads, const int kvDim, const int headSize, const int pos,
-    const float softmax_scale, float* O, float* attentionScores, 
-    float* keyCache, float* valueCache);

@@ -5,7 +5,6 @@
 #include "./infer/infer.hpp"
 #include "util.hpp"
 #include <tuple>
-#include <hip/hip_runtime.h>
 std::string modelPath;
 std::string tknzrPath;
 
@@ -34,7 +33,7 @@ void parse(int argc, char* argv[]){
             infile.close();
             std::cout << "[MSG:] Loaded prompts from file: " << prompt << std::endl;
         } else {
-            prompts.push_back(prompt);
+            prompts.push_back(prompt); 
             std::cout << "[MSG:] Using default prompt: " << prompt << std::endl;
         }
     } else {
@@ -103,13 +102,9 @@ int main(int argc, char* argv[]){
     infer.build(modelPath, tknzrPath, mt, bt);
     int totalTokens = 0;
     long totalTimeMs = 0;
-    int max_sram_size;
-    hipDeviceGetAttribute(&max_sram_size, hipDeviceAttributeMaxSharedMemoryPerBlock, 0);
-    std::cout << "Max shared memory per block: " << max_sram_size << std::endl;
-
+    
     std::vector<std::tuple<std::string, int, long>> results;
     std::vector<std::string> responses = loadResponses("data/responses.txt");
-
 
     for (size_t i = 0; i < prompts.size(); ++i) {
         auto [output, tokens, timeMs] = infer.generate(prompts[i]);

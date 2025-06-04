@@ -14,19 +14,15 @@
 CRunState::CRunState(){};
 CRunState::~CRunState(){};
 
-void gpuAlloc(float **ptr, size_t n) {
-    hipError_t err = hipMalloc(reinterpret_cast<void**>(ptr), n * sizeof(float));
-    if (err != hipSuccess) {
-        std::cerr << "Memory allocation failed for pointer: " << *ptr << " Error: " << hipGetErrorString(err) << std::endl;
-        exit(EXIT_FAILURE);
-    }
-}
-
 void CRunState::allocateMemory(const CModelConfig *cfg)
 {
     const size_t dim          = cfg->dim;
     const size_t kvDim        = (cfg->dim * cfg->numKvHeads) / cfg->numHeads;
     const size_t ffnHiddenDim = cfg->feedForwardDim;
+
+    auto gpuAlloc = [](float **ptr, size_t n) {
+        HIP_CALL( hipMalloc(reinterpret_cast<void**>(ptr), n * sizeof(float)) );
+    };
 
     gpuAlloc(&currentActivation , dim);
     gpuAlloc(&branchActivation  , dim);
@@ -39,19 +35,9 @@ void CRunState::allocateMemory(const CModelConfig *cfg)
     gpuAlloc(&attentionScores   , cfg->numHeads * cfg->maxSeqLen);
     gpuAlloc(&logits            , cfg->vocabSize);
 
-    // 为 softmax 归一化因子分配内存
-    gpuAlloc(&l                 , cfg->maxSeqLen * cfg->numHeads);
-    gpuAlloc(&m                 , cfg->maxSeqLen * cfg->numHeads);
-
     const size_t kvPerLayer = cfg->maxSeqLen * kvDim;
     gpuAlloc(&keyCache   , cfg->numLayers * kvPerLayer);
     gpuAlloc(&valueCache , cfg->numLayers * kvPerLayer);
-    std::cout << "Q pointer: " << q << std::endl;
-    std::cout << "K pointer: " << k << std::endl;
-    std::cout << "V pointer: " << v << std::endl;
-    std::cout << "l pointer: " << l << std::endl;
-    std::cout << "m pointer: " << m << std::endl;
-
 }
 
 void CRunState::deallocateMemory()
@@ -66,8 +52,4 @@ void CRunState::deallocateMemory()
     gpuFree(k);                   gpuFree(v);
     gpuFree(attentionScores);     gpuFree(logits);
     gpuFree(keyCache);            gpuFree(valueCache);
-
-    // 释放 softmax 归一化因子的内存
-    gpuFree(l);
-    gpuFree(m);
 }

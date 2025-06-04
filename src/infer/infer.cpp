@@ -145,13 +145,12 @@ std::tuple<std::string, int, long> CInfer::generate(std::string prompt)
             next = promptTokens[pos + 1];
         } else {
             // sampling phase → copy logits back and sample
-            // std::vector<float> logits_host(model->config.vocabSize);
-            // hipMemcpy(logits_host.data(),
-            //           logits,
-            //           logits_host.size() * sizeof(float),
-            //           hipMemcpyDeviceToHost);
-            // next = sampler->sample(logits_host.data(), backend);
-            next = sampler->sample(logits, backend);
+            std::vector<float> logits_host(model->config.vocabSize);
+            hipMemcpy(logits_host.data(),
+                      logits,
+                      logits_host.size() * sizeof(float),
+                      hipMemcpyDeviceToHost);
+            next = sampler->sample(logits_host.data(), backend);
         }
         ++pos;
 

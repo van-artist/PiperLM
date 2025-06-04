@@ -2,7 +2,6 @@
 #include <hip/hip_runtime.h>
 #include <hipcub/hipcub.hpp>
 #include <cfloat>
-#include <stdio.h>
 #include <math.h>
 #define BLOCK 64
 
@@ -249,67 +248,5 @@ __global__ void multi_head_attention_kernel(
             v_acc += att[t] * value_cache[base + i];
         }
         O[i] = v_acc;
-    }
-}
-
-__global__ void flash_attention_kernel(
-    const float* Q, const float* K, const float* V, const int N, const int d,
-    const int numHeads, const int kvDim, const int headSize, const int pos,
-    const float softmax_scale, float* O, float* attentionScores, 
-    float* keyCache, float* valueCache) {
-
-    int tx = threadIdx.x;
-    int bx = blockIdx.x;
-    int by = blockIdx.y;
-
-    int qkv_offset = (bx * gridDim.y * N * d) + (by * N * d);
-    int lm_offset = (bx * gridDim.y * N) + (by * N);
-
-    extern __shared__ float sram[];
-    int tile_size = kvDim;
-    float* Qi = sram;    // Q tensor
-    float* Kj = &sram[tile_size];  // K tensor
-    float* Vj = &sram[tile_size * 2];  // V tensor
-    float* S  = &sram[tile_size * 3];  // Attention scores
-
-    // Load Q, K, V tensors
-    for (int i = 0; i < numHeads; i++) {
-        for (int x = 0; x < headSize; x++) {
-            Qi[(tx * headSize) + x] = Q[qkv_offset + (tile_size * i) + (tx * headSize) + x];
-            Kj[(tx * headSize) + x] = K[qkv_offset + (tile_size * i) + (tx * headSize) + x];
-            Vj[(tx * headSize) + x] = V[qkv_offset + (tile_size * i) + (tx * headSize) + x];
-        }
-        __syncthreads();
-
-        // Compute attention scores (QK^T)
-        float row_m = -INFINITY;
-        for (int y = 0; y < kvDim; y++) {
-            float sum = 0;
-            for (int x = 0; x < headSize; x++) {
-                sum += Qi[(tx * headSize) + x] * Kj[(y * headSize) + x];
-            }
-            sum *= softmax_scale;
-            S[(kvDim * tx) + y] = sum;
-            row_m = fmaxf(row_m, sum);
-        }
-
-        // Apply softmax on scores
-        float row_l = 0;
-        for (int y = 0; y < kvDim; y++) {
-            S[(kvDim * tx) + y] = __expf(S[(kvDim * tx) + y] - row_m);
-            row_l += S[(kvDim * tx) + y];
-        }
-
-        // Store attention scores
-        attentionScores[qkv_offset + tx] = row_l;
-
-        // Weighted sum of values (V)
-        float pv = 0;
-        for (int y = 0; y < kvDim; y++) {
-            pv += S[(kvDim * tx) + y] * Vj[(y * headSize) + tx];
-        }
-
-        O[qkv_offset + tx] = pv / row_l;
-        __syncthreads();
     }
 }
