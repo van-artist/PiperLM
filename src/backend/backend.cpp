@@ -8,43 +8,50 @@
 #include <iostream>
 #include <numeric>
 
-#define HIP_CHECK(err)                                                         \
-  {                                                                            \
-    if (err != hipSuccess) {                                                   \
-      fprintf(stderr, "HIP Error: %s in %s at line %d\n",                      \
-              hipGetErrorString(err), __FILE__, __LINE__);                     \
-      exit(-1);                                                                \
-    }                                                                          \
+#define HIP_CHECK(err)                                     \
+  {                                                        \
+    if (err != hipSuccess)                                 \
+    {                                                      \
+      fprintf(stderr, "HIP Error: %s in %s at line %d\n",  \
+              hipGetErrorString(err), __FILE__, __LINE__); \
+      exit(-1);                                            \
+    }                                                      \
   }
 
-#define CHECK_HIPBLAS(expr)                                                    \
-  do {                                                                         \
-    hipblasStatus_t _status = (expr);                                          \
-    if (_status != HIPBLAS_STATUS_SUCCESS) {                                   \
-      std::cerr << "[hipBLAS] " << __FILE__ << ":" << __LINE__                 \
-                << " status=" << _status << std::endl;                         \
-      exit(EXIT_FAILURE);                                                      \
-    }                                                                          \
+#define CHECK_HIPBLAS(expr)                                    \
+  do                                                           \
+  {                                                            \
+    hipblasStatus_t _status = (expr);                          \
+    if (_status != HIPBLAS_STATUS_SUCCESS)                     \
+    {                                                          \
+      std::cerr << "[hipBLAS] " << __FILE__ << ":" << __LINE__ \
+                << " status=" << _status << std::endl;         \
+      exit(EXIT_FAILURE);                                      \
+    }                                                          \
   } while (0)
 
-CBackend::CBackend() {
+CBackend::CBackend()
+{
   hipblasCreate(&handle_);
   hipMalloc(&d_rms_sum, sizeof(float));
 }
 
-CBackend::~CBackend() {
+CBackend::~CBackend()
+{
   if (d_rms_sum)
     hipFree(d_rms_sum);
   hipblasDestroy(handle_);
 }
 
-void CBackend::matmul(float *o, float *x, float *w, int n, int d) {
+void CBackend::matmul(float *o, float *x, float *w, int n, int d)
+{
   if (n == 0 || d == 0)
     return;
 
   const float alpha = 1.0f;
   const float beta = 0.0f;
-  auto check_ptr = [](const char *name, void *p) {
+  auto check_ptr = [](const char *name, void *p)
+  {
     hipPointerAttribute_t attr;
     if (hipPointerGetAttributes(&attr, p) == hipSuccess)
       std::cerr << name << " isDevice=" << attr.memoryType << std::endl;
@@ -61,26 +68,33 @@ void CBackend::matmul(float *o, float *x, float *w, int n, int d) {
   );
 }
 
-void CBackend::rmsnorm(float *o, float *x, float *weight, int size) {
+void CBackend::rmsnorm(float *o, float *x, float *weight, int size)
+{
   int threads = 256;
   int blocks = 1;
   rmsnorm_kernel<<<blocks, threads>>>(o, x, weight, size);
 }
 
-void CBackend::axpy(float *y, float *x, float factor, int dim) {
+void CBackend::axpy(float *y, float *x, float factor, int dim)
+{
   if (dim <= 0)
     return;
 
-  if (x == y) {
+  if (x == y)
+  {
     float scale = 1.0f + factor;
     CHECK_HIPBLAS(hipblasSscal(handle_, dim, &scale, y, 1));
-  } else {
+  }
+  else
+  {
     CHECK_HIPBLAS(hipblasSaxpy(handle_, dim, &factor, x, 1, y, 1));
   }
 }
 
-void CBackend::dot(float *result, float *x1, float *x2, int dim) {
-  if (dim <= 0) {
+void CBackend::dot(float *result, float *x1, float *x2, int dim)
+{
+  if (dim <= 0)
+  {
     *result = 0.f;
     return;
   }
@@ -88,7 +102,8 @@ void CBackend::dot(float *result, float *x1, float *x2, int dim) {
   CHECK_HIPBLAS(hipblasSdot(handle_, dim, x1, 1, x2, 1, result));
 }
 void CBackend::ropeEncoding(float *q, float *k, int headSize, int position,
-                            int dim, int kvDim) {
+                            int dim, int kvDim)
+{
   int blockSize = 256;
   int numBlocks = (dim + blockSize - 1) / blockSize;
   ropeEncoding_kernel<<<numBlocks, blockSize>>>(q, k, headSize, position, dim,
@@ -96,7 +111,8 @@ void CBackend::ropeEncoding(float *q, float *k, int headSize, int position,
 }
 
 void CBackend::gemvQkSeq(float *q, float *key, float *attentionScores, int pos,
-                         int kvDim, int headSize) {
+                         int kvDim, int headSize)
+{
   int blockSize = 256;
   int numBlocks = (pos + blockSize - 1) / blockSize;
   gemvQkSeq_kernel<<<numBlocks, blockSize>>>(q, key, attentionScores, pos,
@@ -105,13 +121,15 @@ void CBackend::gemvQkSeq(float *q, float *key, float *attentionScores, int pos,
 
 void CBackend::weightedV(float *headOutput, float *value,
                          float *attentionScores, int pos, int kvDim,
-                         int headSize) {
+                         int headSize)
+{
   int threads = headSize < 256 ? headSize : 256;
   weightedV_elementwise_kernel<<<1, threads>>>(
       headOutput, value, attentionScores, pos, kvDim, headSize);
 }
 
-void CBackend::swiGLLUFunc(float *headOutput, float *value, int hiddenDim) {
+void CBackend::swiGLLUFunc(float *headOutput, float *value, int hiddenDim)
+{
   int blockSize = 256;
   int numBlocks = (hiddenDim + blockSize - 1) / blockSize;
   swiGLLUFunc_kernel<<<numBlocks, blockSize>>>(headOutput, value, hiddenDim);
@@ -120,7 +138,8 @@ void CBackend::swiGLLUFunc(float *headOutput, float *value, int hiddenDim) {
 void CBackend::multiHeadAttention(int pos, int seqLen, int nHeads, float *sq,
                                   float *satt, float *sxb, float *key_cache,
                                   float *value_cache, int kvDim, int kvMul,
-                                  int headSize, int loff) {
+                                  int headSize, int loff)
+{
   const int threads = 64;
   size_t shmem = headSize * sizeof(float);
   hipLaunchKernelGGL(fused_mha_kernel, dim3(nHeads), dim3(threads), shmem, 0,

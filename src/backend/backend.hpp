@@ -2,7 +2,8 @@
 #define BACKEND_HPP
 #include <hipblas/hipblas.h>
 
-class CBackend {
+class CBackend
+{
 public:
   float *d_rms_sum = nullptr;
   hipblasHandle_t handle_;
