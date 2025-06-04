@@ -26,7 +26,8 @@ __global__ void fused_mha_kernel(
     int                        seqLen,     // 最大序列长度
     int                        kvDim,      // 每步 KV cache 跨步
     int                        kvMul,      // numHeads / numKvHeads
-    int                        headSize);   // 每个 head 的维度
+    int                        headSize,    // 每个 head 的维度
+    int                        loff);       // layer kv-cache offset
 
 __device__ void softmax_kernel(float *att, int len);
 __global__ void multi_head_attention_kernel(
