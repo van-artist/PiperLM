@@ -15,21 +15,20 @@ public:
     void gemvQkSeq(float *q, float *key, float *att, int pos, int kvDim, int headSize);
     void weightedV(float *xb, float *value, float *att, int pos, int kvDim, int headSize);
     void swiGLLUFunc(float *hb, float *hb2, int hiddenDim);
-   void multiHeadAttention(
+    void multiHeadAttention(
         int pos,
         int seqLen,
         int nHeads,
-        float* sq,
-        float* satt,
-        float* sxb,
-        float* key_cache,
-        float* value_cache,
+        float *sq,
+        float *satt,
+        float *sxb,
+        float *key_cache,
+        float *value_cache,
         int kvDim,
         int kvMul,
         int headSize,
-        int loff
-    );
-    
+        int loff);
+
     CBackend();
     ~CBackend();
 };
