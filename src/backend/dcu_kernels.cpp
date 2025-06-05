@@ -225,7 +225,14 @@ multi_head_attention_kernel(int pos, int seq_len, float *sq, float *satt,
     float *att = satt + h * seq_len;
     float *O = sxb + h * head_size;
 
-    for (int i = tid; i < head_size; i += step)
+    const int vecSize = 4;
+    int vecElems = head_size / vecSize;
+    float4 *q_dst = reinterpret_cast<float4 *>(q_shared);
+    const float4 *q_src = reinterpret_cast<const float4 *>(Q);
+
+    for (int i = tid; i < vecElems; i += step)
+        q_dst[i] = q_src[i];
+    for (int i = vecElems * vecSize + tid; i < head_size; i += step)
         q_shared[i] = Q[i];
     __syncthreads();
 
@@ -266,7 +273,11 @@ __global__ void fused_mha_kernel(
     int head_size,
     int loff)
 {
-    extern __shared__ float q_shared[];
+    extern __shared__ float shared[];
+    float *q_shared = shared;                     // [head_size]
+    float *k_shared = q_shared + head_size;       // [head_size]
+    float *v_shared = k_shared + head_size;       // [head_size]
+
     __shared__ typename hipcub::BlockReduce<float, BLOCK>::TempStorage rtemp;
     __shared__ float params[2];
     __shared__ float m_prev;
@@ -293,9 +304,29 @@ __global__ void fused_mha_kernel(
     for (int t = 0; t <= pos; ++t)
     {
         int base = loff + t * kv_dim + (h / kv_mul) * head_size;
+
+        const int vecSize = 4;
+        int vecElems = head_size / vecSize;
+        float4 *k_dst = reinterpret_cast<float4 *>(k_shared);
+        const float4 *k_src = reinterpret_cast<const float4 *>(k_cache + base);
+        float4 *v_dst = reinterpret_cast<float4 *>(v_shared);
+        const float4 *v_src = reinterpret_cast<const float4 *>(v_cache + base);
+
+        for (int i = tid; i < vecElems; i += step)
+        {
+            k_dst[i] = k_src[i];
+            v_dst[i] = v_src[i];
+        }
+        for (int i = vecElems * vecSize + tid; i < head_size; i += step)
+        {
+            k_shared[i] = k_cache[base + i];
+            v_shared[i] = v_cache[base + i];
+        }
+        __syncthreads();
+
         float acc = 0.f;
         for (int i = tid; i < head_size; i += step)
-            acc += q_shared[i] * k_cache[base + i];
+            acc += q_shared[i] * k_shared[i];
 
         float dot = hipcub::BlockReduce<float, BLOCK>(rtemp).Sum(acc);
         if (tid == 0)
@@ -315,7 +346,7 @@ __global__ void fused_mha_kernel(
         float alpha_score = params[1];
         for (int i = tid; i < head_size; i += step)
         {
-            float v = v_cache[base + i];
+            float v = v_shared[i];
             O[i] = O[i] * alpha_prev + v * alpha_score;
         }
         __syncthreads();
