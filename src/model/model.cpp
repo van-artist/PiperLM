@@ -266,16 +266,15 @@ void CModel::freeModel()
 float *CModel::forward(int token, int pos, CBackend *backend)
 {
     CModelConfig *config = &this->config;
-    CRunState     *state  = &this->state;
+    CRunState *state = &this->state;
 
     // 基本维度
-    const int embeddingDim      = config->dim;
-    const int kvDim             = (config->dim * config->numKvHeads) / config->numHeads;
-    const int kvHeadMultiplier  = config->numHeads / config->numKvHeads;
-    const int headSize          = embeddingDim / config->numHeads;
-    const int ffnHiddenDim      = config->feedForwardDim;
+    const int embeddingDim = config->dim;
+    const int kvDim = (config->dim * config->numKvHeads) / config->numHeads;
+    const int kvHeadMultiplier = config->numHeads / config->numKvHeads;
+    const int headSize = embeddingDim / config->numHeads;
+    const int ffnHiddenDim = config->feedForwardDim;
 
-    // 0. token embedding → currentActivation
     float *tokenEmbedding = w_d.tokenEmbeddingTable + token * embeddingDim;
     hipMemcpy(state->currentActivation,
               tokenEmbedding,
@@ -294,7 +293,7 @@ float *CModel::forward(int token, int pos, CBackend *backend)
 
         // 1.2 准备 KV 写入位置
         const int kvCacheOffset = layer * config->maxSeqLen * kvDim;
-        state->k = state->keyCache   + kvCacheOffset + pos * kvDim;
+        state->k = state->keyCache + kvCacheOffset + pos * kvDim;
         state->v = state->valueCache + kvCacheOffset + pos * kvDim;
 
         // 1.3 Q/K/V 投影
@@ -327,18 +326,18 @@ float *CModel::forward(int token, int pos, CBackend *backend)
 
         // 1.5 多头注意力 —— 用 single-kernel 替换原先的循环
         backend->multiHeadAttention(
-            pos,                       // 当前时间步 index
-            config->maxSeqLen,         // 最大序列长度
-            config->numHeads,          // 总 head 数
-            state->q,                  // Q 张量：尺寸 [numHeads * headSize]
-            state->attentionScores,    // 存放所有 head 的得分：尺寸 [numHeads * maxSeqLen]
-            state->branchActivation,   // 存放所有 head 的加权输出：尺寸 [numHeads * headSize]
-            state->keyCache,           // 整个 key cache 基地址
-            state->valueCache,         // 整个 value cache 基地址
-            kvDim,                     // 每个 time-step 在 cache 中的跨步
-            kvHeadMultiplier,          // numHeads/numKvHeads
-            headSize,                  // 每个 head 的维度
-            kvCacheOffset              // 本层在 keyCache/valueCache 中的偏移（loff）
+            pos,                     // 当前时间步 index
+            config->maxSeqLen,       // 最大序列长度
+            config->numHeads,        // 总 head 数
+            state->q,                // Q 张量：尺寸 [numHeads * headSize]
+            state->attentionScores,  // 存放所有 head 的得分：尺寸 [numHeads * maxSeqLen]
+            state->branchActivation, // 存放所有 head 的加权输出：尺寸 [numHeads * headSize]
+            state->keyCache,         // 整个 key cache 基地址
+            state->valueCache,       // 整个 value cache 基地址
+            kvDim,                   // 每个 time-step 在 cache 中的跨步
+            kvHeadMultiplier,        // numHeads/numKvHeads
+            headSize,                // 每个 head 的维度
+            kvCacheOffset            // 本层在 keyCache/valueCache 中的偏移（loff）
         );
 
         // 1.6 残差 + WO
@@ -411,7 +410,6 @@ float *CModel::forward(int token, int pos, CBackend *backend)
     return state->logits;
 }
 
-
 inline void hipMallocAndCopy(void **devicePtr, void *hostPtr, size_t size, hipMemcpyKind direction)
 {
     if (hipMalloc(devicePtr, size) != hipSuccess)
@@ -468,74 +466,78 @@ void CModel::mapWeights(CModelConfig *modelConfig, float *ptr, int sharedWeights
     hipMallocAndCopy(reinterpret_cast<void **>(&w_d.rmsFinalWeight), currentPtr, modelConfig->dim * sizeof(float), hipMemcpyHostToDevice);
     currentPtr += modelConfig->dim;
 
-    std::cout<<"[INFO:] sharedWeights="<<sharedWeights<<std::endl;
+    std::cout << "[INFO:] sharedWeights=" << sharedWeights << std::endl;
     if (!sharedWeights)
     {
         hipMallocAndCopy(reinterpret_cast<void **>(&w_d.wcls), currentPtr, modelConfig->vocabSize * modelConfig->dim * sizeof(float), hipMemcpyHostToDevice);
-        std::cout<<"[INFO:] sharedWeights copied!"<<sharedWeights<<std::endl;
+        std::cout << "[INFO:] sharedWeights copied!" << sharedWeights << std::endl;
     }
     else
     {
         w_d.wcls = w_d.tokenEmbeddingTable;
-        std::cout<<"[INFO:] sharedWeights set!"<<sharedWeights<<std::endl;
+        std::cout << "[INFO:] sharedWeights set!" << sharedWeights << std::endl;
     }
     printMemoryUsage("[INFO:] End of mapWeights");
 }
 
-void CModel::mapWeightsFast(const CModelConfig* cfg,
-                            const float*        h_ptr,
-                            bool                sharedWeights)
+void CModel::mapWeightsFast(const CModelConfig *cfg,
+                            const float *h_ptr,
+                            bool sharedWeights)
 {
     // -------- 0. 计算总大小（元素） --------
     const int headSize = cfg->dim / cfg->numHeads;
-    const uint64_t nL  = cfg->numLayers;
+    const uint64_t nL = cfg->numLayers;
     size_t totalElems =
-          (size_t)cfg->vocabSize * cfg->dim                    // tokenEmbedding
-        + (size_t)nL * cfg->dim                                // rmsAtt
-        + (size_t)nL * cfg->dim * cfg->numHeads * headSize     // Wq
-        + (size_t)nL * cfg->dim * cfg->numKvHeads * headSize   // Wk
-        + (size_t)nL * cfg->dim * cfg->numKvHeads * headSize   // Wv
-        + (size_t)nL * cfg->numHeads * headSize * cfg->dim     // Wo
-        + (size_t)nL * cfg->dim                                // rmsFFN
-        + (size_t)nL * cfg->dim * cfg->feedForwardDim          // W1
-        + (size_t)nL * cfg->feedForwardDim * cfg->dim          // W2
-        + (size_t)nL * cfg->dim * cfg->feedForwardDim          // W3
-        +                      cfg->dim                        // rmsFinal
+        (size_t)cfg->vocabSize * cfg->dim                           // tokenEmbedding
+        + (size_t)nL * cfg->dim                                     // rmsAtt
+        + (size_t)nL * cfg->dim * cfg->numHeads * headSize          // Wq
+        + (size_t)nL * cfg->dim * cfg->numKvHeads * headSize        // Wk
+        + (size_t)nL * cfg->dim * cfg->numKvHeads * headSize        // Wv
+        + (size_t)nL * cfg->numHeads * headSize * cfg->dim          // Wo
+        + (size_t)nL * cfg->dim                                     // rmsFFN
+        + (size_t)nL * cfg->dim * cfg->feedForwardDim               // W1
+        + (size_t)nL * cfg->feedForwardDim * cfg->dim               // W2
+        + (size_t)nL * cfg->dim * cfg->feedForwardDim               // W3
+        + cfg->dim                                                  // rmsFinal
         + (!sharedWeights ? (size_t)cfg->vocabSize * cfg->dim : 0); // Wcls
 
     size_t totalBytes = totalElems * sizeof(float);
 
-    float* d_base = nullptr;
-    HIP_CHECK( hipMalloc(&d_base, totalBytes) );
+    float *d_base = nullptr;
+    HIP_CHECK(hipMalloc(&d_base, totalBytes));
 
-    HIP_CHECK( hipMemcpyAsync(d_base, h_ptr, totalBytes,
-                             hipMemcpyHostToDevice, 0 /*default stream*/) );
+    HIP_CHECK(hipMemcpyAsync(d_base, h_ptr, totalBytes,
+                             hipMemcpyHostToDevice, 0 /*default stream*/));
 
-    auto advance = [&](size_t elems)->float* {
+    auto advance = [&](size_t elems) -> float *
+    {
         static size_t off = 0;
-        float* p = d_base + off;
+        float *p = d_base + off;
         off += elems;
         return p;
     };
 
     w_d.tokenEmbeddingTable = advance((size_t)cfg->vocabSize * cfg->dim);
-    w_d.rmsAttWeight        = advance((size_t)nL * cfg->dim);
-    w_d.wq                  = advance((size_t)nL * cfg->dim * cfg->numHeads   * headSize);
-    w_d.wk                  = advance((size_t)nL * cfg->dim * cfg->numKvHeads * headSize);
-    w_d.wv                  = advance((size_t)nL * cfg->dim * cfg->numKvHeads * headSize);
-    w_d.wo                  = advance((size_t)nL * cfg->numHeads * headSize * cfg->dim);
-    w_d.rmsFfnWeight        = advance((size_t)nL * cfg->dim);
-    w_d.w1                  = advance((size_t)nL * cfg->dim * cfg->feedForwardDim);
-    w_d.w2                  = advance((size_t)nL * cfg->feedForwardDim * cfg->dim);
-    w_d.w3                  = advance((size_t)nL * cfg->dim * cfg->feedForwardDim);
-    w_d.rmsFinalWeight      = advance(cfg->dim);
+    w_d.rmsAttWeight = advance((size_t)nL * cfg->dim);
+    w_d.wq = advance((size_t)nL * cfg->dim * cfg->numHeads * headSize);
+    w_d.wk = advance((size_t)nL * cfg->dim * cfg->numKvHeads * headSize);
+    w_d.wv = advance((size_t)nL * cfg->dim * cfg->numKvHeads * headSize);
+    w_d.wo = advance((size_t)nL * cfg->numHeads * headSize * cfg->dim);
+    w_d.rmsFfnWeight = advance((size_t)nL * cfg->dim);
+    w_d.w1 = advance((size_t)nL * cfg->dim * cfg->feedForwardDim);
+    w_d.w2 = advance((size_t)nL * cfg->feedForwardDim * cfg->dim);
+    w_d.w3 = advance((size_t)nL * cfg->dim * cfg->feedForwardDim);
+    w_d.rmsFinalWeight = advance(cfg->dim);
 
-    if (!sharedWeights) {
-        w_d.wcls            = advance((size_t)cfg->vocabSize * cfg->dim);
-    } else {
-        w_d.wcls = w_d.tokenEmbeddingTable;  
+    if (!sharedWeights)
+    {
+        w_d.wcls = advance((size_t)cfg->vocabSize * cfg->dim);
+    }
+    else
+    {
+        w_d.wcls = w_d.tokenEmbeddingTable;
     }
 
-    HIP_CHECK( hipDeviceSynchronize() );
+    HIP_CHECK(hipDeviceSynchronize());
     printMemoryUsage("[INFO] mapWeightsFast done");
 }

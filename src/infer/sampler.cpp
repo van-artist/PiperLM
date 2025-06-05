@@ -90,7 +90,7 @@ int TopPSample(float *probabilities, int size, float topP, Candidate *candidates
     return candidates[lastIndex].tokenIndex;
 }
 
-void CSampler::initializeSampler(int vocabSize, float temperature, float topP, unsigned long long rngSeed)
+void CSampler::initializeSampler(int vocabSize, float temperature, float ttopP, unsigned long long rngSeed)
 {
     this->vocabSize = vocabSize;
     this->temperature = temperature;
@@ -114,8 +114,6 @@ float randomf32(unsigned long long *state)
 void softmax_cpu(float *logits, int size)
 {
     float maxLogit = logits[0];
-
-    // Find the maximum value to avoid overflow during exp
     for (int i = 1; i < size; i++)
     {
         if (logits[i] > maxLogit)
@@ -123,17 +121,12 @@ void softmax_cpu(float *logits, int size)
             maxLogit = logits[i];
         }
     }
-
     float sumExp = 0.0f;
-
-    // Compute the sum of exp(logits - maxLogit) to stabilize the computation
     for (int i = 0; i < size; i++)
     {
         logits[i] = expf(logits[i] - maxLogit);
         sumExp += logits[i];
     }
-
-    // Normalize logits to get probabilities
     for (int i = 0; i < size; i++)
     {
         logits[i] /= sumExp;
@@ -144,6 +137,5 @@ int CSampler::sample(float *logits, CBackend *backend)
 {
     int next;
     next = GreedySample(logits, this->vocabSize);
-
     return next;
 }
