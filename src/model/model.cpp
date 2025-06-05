@@ -484,7 +484,6 @@ void CModel::mapWeightsFast(const CModelConfig *cfg,
                             const float *h_ptr,
                             bool sharedWeights)
 {
-    // -------- 0. 计算总大小（元素） --------
     const int headSize = cfg->dim / cfg->numHeads;
     const uint64_t nL = cfg->numLayers;
     size_t totalElems =
@@ -507,7 +506,7 @@ void CModel::mapWeightsFast(const CModelConfig *cfg,
     HIP_CHECK(hipMalloc(&d_base, totalBytes));
 
     HIP_CHECK(hipMemcpyAsync(d_base, h_ptr, totalBytes,
-                             hipMemcpyHostToDevice, 0 /*default stream*/));
+                             hipMemcpyHostToDevice, 0));
 
     auto advance = [&](size_t elems) -> float *
     {
