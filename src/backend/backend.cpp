@@ -18,7 +18,7 @@
     }                                                      \
   }
 
-#define CHECK_HIPBLAS(expr)                                    \
+#define HIPBLAS_CHECK(expr)                                    \
   do                                                           \
   {                                                            \
     hipblasStatus_t _status = (expr);                          \
