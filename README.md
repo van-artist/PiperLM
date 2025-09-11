@@ -37,7 +37,7 @@ make
 3. 任务提交式运行：最终的评分根据此方式运行输出的吞吐量为准
 
 ```bash
-sbatch muduo.sh
+sbatch job.slurm
 ```
 
 4. data 部分可以从师大云盘下载：[师大云盘链接](https://pan.bnu.edu.cn/l/t1Yqad)

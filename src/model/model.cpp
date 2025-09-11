@@ -43,6 +43,7 @@ int getTokenIndex(const char *str, CTokenIndex *vocabSortedList, int vocabSize)
     CTokenIndex *res = static_cast<CTokenIndex *>(bsearch(&tok, vocabSortedList, vocabSize, sizeof(CTokenIndex), compareTokens));
     return res != nullptr ? res->id : -1;
 }
+
 void CModel::encode(CTokenizer *tokenizer, std::string text, int8_t bos, int8_t eos, int *tokens, int *numTokens)
 {
     if (text.empty())
