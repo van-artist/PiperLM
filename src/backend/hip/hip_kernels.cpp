@@ -1,19 +1,9 @@
-#include "dcu_kernels.hpp"
+#include "hip_kernels.hpp"
 #include <hip/hip_runtime.h>
 #include <hipcub/hipcub.hpp>
 #include <cfloat>
 #include <math.h>
 #define BLOCK 64
-
-#define CHECK_HIP_ERROR(err)                                                 \
-    {                                                                        \
-        if (err != hipSuccess)                                               \
-        {                                                                    \
-            std::cerr << "HIP Error: " << hipGetErrorString(err)             \
-                      << " at " << __FILE__ << ":" << __LINE__ << std::endl; \
-            exit(-1);                                                        \
-        }                                                                    \
-    }
 
 using BlockReduceF = hipcub::BlockReduce<float, 256>;
 
@@ -128,13 +118,12 @@ __global__ void weightedV_elementwise_kernel(
     headOutput[i] = sum;
 }
 
-__global__ void swiGLLUFunc_kernel(float *headOutput, float *value, int hiddenDim)
+__global__ void swiGLLU_kernel(float *headOutput, float *value, int hiddenDim)
 {
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= hiddenDim)
-        return; // 确保不越界
+        return;
 
-    // 对 headOutput 和 value 执行 SWiGLU 函数
     float val = headOutput[idx];
     val = val * (1.0f / (1.0f + expf(-val)));
     headOutput[idx] = val * value[idx];

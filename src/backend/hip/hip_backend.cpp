@@ -1,49 +1,29 @@
 #include <cmath>
 #include <cassert>
 #include <cstring>
+#include <cstdlib>
 #include <numeric>
 #include <hip/hip_runtime.h>
 #include <hipblas.h>
 #include <iostream>
-#include "backend.hpp"
-#include "dcu_kernels.hpp"
+#include "../../common/hip_check.hpp"
+#include "../../device/device.hpp"
+#include "hip_backend.hpp"
+#include "hip_kernels.hpp"
 
-#define HIP_CHECK(err)                                           \
-    {                                                            \
-        if (err != hipSuccess)                                   \
-        {                                                        \
-            fprintf(stderr, "HIP Error: %s in %s at line %d\n",  \
-                    hipGetErrorString(err), __FILE__, __LINE__); \
-            exit(-1);                                            \
-        }                                                        \
-    }
-
-#define CHECK_HIPBLAS(expr)                                          \
-    do                                                               \
-    {                                                                \
-        hipblasStatus_t _status = (expr);                            \
-        if (_status != HIPBLAS_STATUS_SUCCESS)                       \
-        {                                                            \
-            std::cerr << "[hipBLAS] " << __FILE__ << ":" << __LINE__ \
-                      << " status=" << _status << std::endl;         \
-            exit(EXIT_FAILURE);                                      \
-        }                                                            \
-    } while (0)
-
-CBackend::CBackend()
+CHipBackend::CHipBackend()
 {
-    hipblasCreate(&handle_);
-    hipMalloc(&d_rms_sum, sizeof(float));
+    HIPBLAS_CHECK(hipblasCreate(&handle_));
+    Device::malloc(&d_rms_sum, 1);
 }
 
-CBackend::~CBackend()
+CHipBackend::~CHipBackend()
 {
-    if (d_rms_sum)
-        hipFree(d_rms_sum);
-    hipblasDestroy(handle_);
+    Device::free(d_rms_sum);
+    HIPBLAS_CHECK(hipblasDestroy(handle_));
 }
 
-void CBackend::matmul(float *o, float *x, float *w, int n, int d)
+void CHipBackend::matmul(float *o, float *x, float *w, int n, int d)
 {
     if (n == 0 || d == 0)
         return;
@@ -59,7 +39,7 @@ void CBackend::matmul(float *o, float *x, float *w, int n, int d)
             std::cerr << name << " hipPointerGetAttributes FAILED" << std::endl;
     };
 
-    CHECK_HIPBLAS(
+    HIPBLAS_CHECK(
         hipblasSgemv(handle_, HIPBLAS_OP_T,
                      n, // rows of W  (原始)
                      d, // cols of W
@@ -71,14 +51,14 @@ void CBackend::matmul(float *o, float *x, float *w, int n, int d)
     );
 }
 
-void CBackend::rmsnorm(float *o, float *x, float *weight, int size)
+void CHipBackend::rmsnorm(float *o, float *x, float *weight, int size)
 {
     int threads = 256;
     int blocks = 1;
     rmsnorm_kernel<<<blocks, threads>>>(o, x, weight, size);
 }
 
-void CBackend::axpy(float *y, float *x, float factor, int dim)
+void CHipBackend::axpy(float *y, float *x, float factor, int dim)
 {
     if (dim <= 0)
         return;
@@ -86,15 +66,15 @@ void CBackend::axpy(float *y, float *x, float factor, int dim)
     if (x == y)
     {
         float scale = 1.0f + factor;
-        CHECK_HIPBLAS(hipblasSscal(handle_, dim, &scale, y, 1));
+        HIPBLAS_CHECK(hipblasSscal(handle_, dim, &scale, y, 1));
     }
     else
     {
-        CHECK_HIPBLAS(hipblasSaxpy(handle_, dim, &factor, x, 1, y, 1));
+        HIPBLAS_CHECK(hipblasSaxpy(handle_, dim, &factor, x, 1, y, 1));
     }
 }
 
-void CBackend::dot(float *result, float *x1, float *x2, int dim)
+void CHipBackend::dot(float *result, float *x1, float *x2, int dim)
 {
     if (dim <= 0)
     {
@@ -102,23 +82,23 @@ void CBackend::dot(float *result, float *x1, float *x2, int dim)
         return;
     }
 
-    CHECK_HIPBLAS(hipblasSdot(handle_, dim, x1, 1, x2, 1, result));
+    HIPBLAS_CHECK(hipblasSdot(handle_, dim, x1, 1, x2, 1, result));
 }
-void CBackend::ropeEncoding(float *q, float *k, int headSize, int position, int dim, int kvDim)
+void CHipBackend::ropeEncoding(float *q, float *k, int headSize, int position, int dim, int kvDim)
 {
     int blockSize = 256;
     int numBlocks = (dim + blockSize - 1) / blockSize;
     ropeEncoding_kernel<<<numBlocks, blockSize>>>(q, k, headSize, position, dim, kvDim);
 }
 
-void CBackend::gemvQkSeq(float *q, float *key, float *attentionScores, int pos, int kvDim, int headSize)
+void CHipBackend::gemvQkSeq(float *q, float *key, float *attentionScores, int pos, int kvDim, int headSize)
 {
     int blockSize = 256;
     int numBlocks = (pos + blockSize - 1) / blockSize;
     gemvQkSeq_kernel<<<numBlocks, blockSize>>>(q, key, attentionScores, pos, kvDim, headSize);
 }
 
-void CBackend::weightedV(
+void CHipBackend::weightedV(
     float *headOutput,
     float *value,
     float *attentionScores,
@@ -136,14 +116,19 @@ void CBackend::weightedV(
         headSize);
 }
 
-void CBackend::swiGLLUFunc(float *headOutput, float *value, int hiddenDim)
+void CHipBackend::swiGLLU(float *headOutput, float *value, int hiddenDim)
 {
     int blockSize = 256;
     int numBlocks = (hiddenDim + blockSize - 1) / blockSize;
-    swiGLLUFunc_kernel<<<numBlocks, blockSize>>>(headOutput, value, hiddenDim);
+    swiGLLU_kernel<<<numBlocks, blockSize>>>(headOutput, value, hiddenDim);
 }
 
-void CBackend::multiHeadAttention(
+void CHipBackend::copyLogitsToHost(float *dst, const float *src, size_t bytes)
+{
+    Device::copy(dst, src, bytes, DeviceCopyKind::DeviceToHost);
+}
+
+void CHipBackend::multiHeadAttention(
     int pos,
     int seqLen,
     int nHeads,

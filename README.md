@@ -25,7 +25,7 @@ make
 
 - 模型类型（可选）：指定使用的模型类型，如 llama。
 
-- 后端类型（可选）：指定使用的后端，如 cpu 或 dcu。
+- 后端类型（可选）：指定使用的后端，如 hip。
 
 2. 示例
 
@@ -37,7 +37,7 @@ make
 3. 任务提交式运行：最终的评分根据此方式运行输出的吞吐量为准
 
 ```bash
-sbatch job.slurm
+sbatch scripts/run_dcu_slurm.sh
 ```
 
 4. data 部分可以从师大云盘下载：[师大云盘链接](https://pan.bnu.edu.cn/l/t1Yqad)

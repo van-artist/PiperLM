@@ -22,7 +22,7 @@ muduo: $(OBJS)
 # 目标规则
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.cpp
 	@mkdir -p $(dir $@)
-	hipcc -w -O3 -std=c++17 -I. -I$(SRC_DIR)/model -I$(SRC_DIR)/backend -I$(SRC_DIR)/infer -c $< -o $@
+	hipcc -w -O3 -std=c++17 -I. -I$(SRC_DIR)/model -I$(SRC_DIR)/backend -I$(SRC_DIR)/infer -I$(SRC_DIR)/tokenizer -c $< -o $@
 
 # 清理
 clean:

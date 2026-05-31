@@ -1,17 +1,6 @@
 #include "runState.hpp"
+#include "../device/device.hpp"
 #include <iostream>
-
-#define HIP_CALL(expr)                                                  \
-    do                                                                  \
-    {                                                                   \
-        hipError_t _e = (expr);                                         \
-        if (_e != hipSuccess)                                           \
-        {                                                               \
-            std::cerr << "[HIP] " << __FILE__ << ":" << __LINE__ << " " \
-                      << hipGetErrorString(_e) << std::endl;            \
-            std::exit(EXIT_FAILURE);                                    \
-        }                                                               \
-    } while (0)
 
 CRunState::CRunState() {};
 CRunState::~CRunState() {};
@@ -22,45 +11,44 @@ void CRunState::allocateMemory(const CModelConfig *cfg)
     const size_t kvDim = (cfg->dim * cfg->numKvHeads) / cfg->numHeads;
     const size_t ffnHiddenDim = cfg->feedForwardDim;
 
-    auto dcuAlloc = [](float **ptr, size_t n)
+    auto deviceAlloc = [](float **ptr, size_t n)
     {
-        HIP_CALL(hipMalloc(reinterpret_cast<void **>(ptr), n * sizeof(float)));
+        Device::malloc(ptr, n);
     };
 
-    dcuAlloc(&currentActivation, dim);
-    dcuAlloc(&branchActivation, dim);
-    dcuAlloc(&extraBuffer, dim);
-    dcuAlloc(&q, dim);
-    dcuAlloc(&k, kvDim);
-    dcuAlloc(&v, kvDim);
-    dcuAlloc(&hiddenBuffer, ffnHiddenDim);
-    dcuAlloc(&extraHiddenBuffer, ffnHiddenDim);
-    dcuAlloc(&attentionScores, cfg->numHeads * cfg->maxSeqLen);
-    dcuAlloc(&logits, cfg->vocabSize);
+    deviceAlloc(&currentActivation, dim);
+    deviceAlloc(&branchActivation, dim);
+    deviceAlloc(&extraBuffer, dim);
+    deviceAlloc(&q, dim);
+    deviceAlloc(&k, kvDim);
+    deviceAlloc(&v, kvDim);
+    deviceAlloc(&hiddenBuffer, ffnHiddenDim);
+    deviceAlloc(&extraHiddenBuffer, ffnHiddenDim);
+    deviceAlloc(&attentionScores, cfg->numHeads * cfg->maxSeqLen);
+    deviceAlloc(&logits, cfg->vocabSize);
 
     const size_t kvPerLayer = cfg->maxSeqLen * kvDim;
-    dcuAlloc(&keyCache, cfg->numLayers * kvPerLayer);
-    dcuAlloc(&valueCache, cfg->numLayers * kvPerLayer);
+    deviceAlloc(&keyCache, cfg->numLayers * kvPerLayer);
+    deviceAlloc(&valueCache, cfg->numLayers * kvPerLayer);
 }
 
 void CRunState::deallocateMemory()
 {
-    auto dcuFree = [](float *ptr)
+    auto deviceFree = [](float *ptr)
     {
-        if (ptr)
-            hipFree(ptr);
+        Device::free(ptr);
     };
 
-    dcuFree(currentActivation);
-    dcuFree(branchActivation);
-    dcuFree(extraBuffer);
-    dcuFree(hiddenBuffer);
-    dcuFree(extraHiddenBuffer);
-    dcuFree(q);
-    dcuFree(k);
-    dcuFree(v);
-    dcuFree(attentionScores);
-    dcuFree(logits);
-    dcuFree(keyCache);
-    dcuFree(valueCache);
+    deviceFree(currentActivation);
+    deviceFree(branchActivation);
+    deviceFree(extraBuffer);
+    deviceFree(hiddenBuffer);
+    deviceFree(extraHiddenBuffer);
+    deviceFree(q);
+    deviceFree(k);
+    deviceFree(v);
+    deviceFree(attentionScores);
+    deviceFree(logits);
+    deviceFree(keyCache);
+    deviceFree(valueCache);
 }

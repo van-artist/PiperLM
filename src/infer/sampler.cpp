@@ -1,7 +1,7 @@
 #include "sampler.hpp"
-#include "../backend/backend.hpp"
 #include <algorithm>
-#include <hip/hip_runtime.h>
+#include <cmath>
+#include <cstdlib>
 #include <iostream>
 
 CSampler::CSampler() {};
@@ -9,7 +9,7 @@ CSampler::CSampler() {};
 CSampler::~CSampler()
 {
     if (this->candidates != NULL)
-        delete this->candidates;
+        delete[] this->candidates;
 };
 
 int GreedySample(const float *probs, int size)
@@ -90,7 +90,7 @@ int TopPSample(float *probabilities, int size, float topP, Candidate *candidates
     return candidates[lastIndex].tokenIndex;
 }
 
-void CSampler::initializeSampler(int vocabSize, float temperature, float ttopP, unsigned long long rngSeed)
+void CSampler::initializeSampler(int vocabSize, float temperature, float topP, unsigned long long rngSeed)
 {
     this->vocabSize = vocabSize;
     this->temperature = temperature;
@@ -133,7 +133,7 @@ void softmax_cpu(float *logits, int size)
     }
 }
 
-int CSampler::sample(float *logits, CBackend *backend)
+int CSampler::sample(float *logits)
 {
     int next;
     next = GreedySample(logits, this->vocabSize);

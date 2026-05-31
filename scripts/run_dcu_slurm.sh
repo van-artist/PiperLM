@@ -2,7 +2,7 @@
 #SBATCH -J muduo_test         # 作业名称
 #SBATCH -p gh_test            # 队列名称，根据实际情况选择合适的队列
 #SBATCH -N 1                  # 请求的节点数
-#SBATCH --gres=dcu:1          # 每个节点申请的DCU数量，如果是CPU程序此行不需要
+#SBATCH --gres=dcu:1          # DCU 平台资源申请；其他硬件平台按集群配置调整
 #SBATCH --ntasks-per-node=1   # 每个节点的任务数
 #SBATCH -o muduo_job.out      # 标准输出文件
 #SBATCH -e muduo_job.err      # 标准错误文件

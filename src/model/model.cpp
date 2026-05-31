@@ -1,30 +1,23 @@
 #include "model.hpp"
-#include "tokenizer.hpp"
 #include "modelConfig.hpp"
 #include "../backend/backend.hpp"
+#include "../device/device.hpp"
+#include "../tokenizer/tokenizer.hpp"
 
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <fstream>
 #include <fcntl.h>
 #include <sys/mman.h>
-#include <hip/hip_runtime.h>
-
-#define HIP_CHECK(err)                                           \
-    {                                                            \
-        if (err != hipSuccess)                                   \
-        {                                                        \
-            fprintf(stderr, "HIP Error: %s in %s at line %d\n",  \
-                    hipGetErrorString(err), __FILE__, __LINE__); \
-            exit(-1);                                            \
-        }                                                        \
-    }
 
 void printMemoryUsage(const char *label)
 {
-    size_t freeMem, totalMem;
-    hipMemGetInfo(&freeMem, &totalMem);
-    std::cout << label << ": Free memory = " << freeMem / 1024 / 1024 << " MB, Total memory = " << totalMem / 1024 / 1024 << " MB\n";
+    DeviceMemoryInfo info = Device::memoryInfo();
+    std::cout << label << ": Free memory = " << info.freeBytes / 1024 / 1024
+              << " MB, Total memory = " << info.totalBytes / 1024 / 1024 << " MB\n";
 }
 
 CModel::~CModel()
@@ -277,10 +270,10 @@ float *CModel::forward(int token, int pos, CBackend *backend)
     const int ffnHiddenDim = config->feedForwardDim;
 
     float *tokenEmbedding = w_d.tokenEmbeddingTable + token * embeddingDim;
-    hipMemcpy(state->currentActivation,
-              tokenEmbedding,
-              embeddingDim * sizeof(float),
-              hipMemcpyDeviceToDevice);
+    Device::copy(state->currentActivation,
+                 tokenEmbedding,
+                 embeddingDim * sizeof(float),
+                 DeviceCopyKind::DeviceToDevice);
 
     // 1. 逐层执行 Transformer block
     for (uint64_t layer = 0; layer < config->numLayers; ++layer)
@@ -375,7 +368,7 @@ float *CModel::forward(int token, int pos, CBackend *backend)
             embeddingDim, ffnHiddenDim);
 
         // 1.9 SwiGLU 激活
-        backend->swiGLLUFunc(
+        backend->swiGLLU(
             state->hiddenBuffer,
             state->extraHiddenBuffer,
             ffnHiddenDim);
@@ -411,20 +404,11 @@ float *CModel::forward(int token, int pos, CBackend *backend)
     return state->logits;
 }
 
-inline void hipMallocAndCopy(void **devicePtr, void *hostPtr, size_t size, hipMemcpyKind direction)
+inline void deviceMallocAndCopy(void **devicePtr, const void *hostPtr, size_t size, DeviceCopyKind direction)
 {
-    if (hipMalloc(devicePtr, size) != hipSuccess)
-    {
-        std::cerr << "[ERROR:] Memory allocation failed!" << std::endl;
-        exit(EXIT_FAILURE);
-    }
-
-    if (hipMemcpy(*devicePtr, hostPtr, size, direction) != hipSuccess)
-    {
-        std::cerr << "[ERROR:] Memory copy failed!" << std::endl;
-        exit(EXIT_FAILURE);
-    }
-    hipDeviceSynchronize();
+    Device::malloc(devicePtr, size);
+    Device::copy(*devicePtr, hostPtr, size, direction);
+    Device::synchronize();
 }
 
 void CModel::mapWeights(CModelConfig *modelConfig, float *ptr, int sharedWeights)
@@ -434,43 +418,43 @@ void CModel::mapWeights(CModelConfig *modelConfig, float *ptr, int sharedWeights
     float *currentPtr = ptr;
     printMemoryUsage("[INFO:] Start of mapWeights");
 
-    hipMallocAndCopy(reinterpret_cast<void **>(&w_d.tokenEmbeddingTable), currentPtr, modelConfig->vocabSize * modelConfig->dim * sizeof(float), hipMemcpyHostToDevice);
+    deviceMallocAndCopy(reinterpret_cast<void **>(&w_d.tokenEmbeddingTable), currentPtr, modelConfig->vocabSize * modelConfig->dim * sizeof(float), DeviceCopyKind::HostToDevice);
     currentPtr += modelConfig->vocabSize * modelConfig->dim;
 
-    hipMallocAndCopy(reinterpret_cast<void **>(&w_d.rmsAttWeight), currentPtr, numLayers * modelConfig->dim * sizeof(float), hipMemcpyHostToDevice);
+    deviceMallocAndCopy(reinterpret_cast<void **>(&w_d.rmsAttWeight), currentPtr, numLayers * modelConfig->dim * sizeof(float), DeviceCopyKind::HostToDevice);
     currentPtr += numLayers * modelConfig->dim;
 
-    hipMallocAndCopy(reinterpret_cast<void **>(&w_d.wq), currentPtr, numLayers * modelConfig->dim * (modelConfig->numHeads * headSize) * sizeof(float), hipMemcpyHostToDevice);
+    deviceMallocAndCopy(reinterpret_cast<void **>(&w_d.wq), currentPtr, numLayers * modelConfig->dim * (modelConfig->numHeads * headSize) * sizeof(float), DeviceCopyKind::HostToDevice);
     currentPtr += numLayers * modelConfig->dim * (modelConfig->numHeads * headSize);
 
-    hipMallocAndCopy(reinterpret_cast<void **>(&w_d.wk), currentPtr, numLayers * modelConfig->dim * (modelConfig->numKvHeads * headSize) * sizeof(float), hipMemcpyHostToDevice);
+    deviceMallocAndCopy(reinterpret_cast<void **>(&w_d.wk), currentPtr, numLayers * modelConfig->dim * (modelConfig->numKvHeads * headSize) * sizeof(float), DeviceCopyKind::HostToDevice);
     currentPtr += numLayers * modelConfig->dim * (modelConfig->numKvHeads * headSize);
 
-    hipMallocAndCopy(reinterpret_cast<void **>(&w_d.wv), currentPtr, numLayers * modelConfig->dim * (modelConfig->numKvHeads * headSize) * sizeof(float), hipMemcpyHostToDevice);
+    deviceMallocAndCopy(reinterpret_cast<void **>(&w_d.wv), currentPtr, numLayers * modelConfig->dim * (modelConfig->numKvHeads * headSize) * sizeof(float), DeviceCopyKind::HostToDevice);
     currentPtr += numLayers * modelConfig->dim * (modelConfig->numKvHeads * headSize);
 
-    hipMallocAndCopy(reinterpret_cast<void **>(&w_d.wo), currentPtr, numLayers * (modelConfig->numHeads * headSize) * modelConfig->dim * sizeof(float), hipMemcpyHostToDevice);
+    deviceMallocAndCopy(reinterpret_cast<void **>(&w_d.wo), currentPtr, numLayers * (modelConfig->numHeads * headSize) * modelConfig->dim * sizeof(float), DeviceCopyKind::HostToDevice);
     currentPtr += numLayers * (modelConfig->numHeads * headSize) * modelConfig->dim;
 
-    hipMallocAndCopy(reinterpret_cast<void **>(&w_d.rmsFfnWeight), currentPtr, numLayers * modelConfig->dim * sizeof(float), hipMemcpyHostToDevice);
+    deviceMallocAndCopy(reinterpret_cast<void **>(&w_d.rmsFfnWeight), currentPtr, numLayers * modelConfig->dim * sizeof(float), DeviceCopyKind::HostToDevice);
     currentPtr += numLayers * modelConfig->dim;
 
-    hipMallocAndCopy(reinterpret_cast<void **>(&w_d.w1), currentPtr, numLayers * modelConfig->dim * modelConfig->feedForwardDim * sizeof(float), hipMemcpyHostToDevice);
+    deviceMallocAndCopy(reinterpret_cast<void **>(&w_d.w1), currentPtr, numLayers * modelConfig->dim * modelConfig->feedForwardDim * sizeof(float), DeviceCopyKind::HostToDevice);
     currentPtr += numLayers * modelConfig->dim * modelConfig->feedForwardDim;
 
-    hipMallocAndCopy(reinterpret_cast<void **>(&w_d.w2), currentPtr, numLayers * modelConfig->feedForwardDim * modelConfig->dim * sizeof(float), hipMemcpyHostToDevice);
+    deviceMallocAndCopy(reinterpret_cast<void **>(&w_d.w2), currentPtr, numLayers * modelConfig->feedForwardDim * modelConfig->dim * sizeof(float), DeviceCopyKind::HostToDevice);
     currentPtr += numLayers * modelConfig->feedForwardDim * modelConfig->dim;
 
-    hipMallocAndCopy(reinterpret_cast<void **>(&w_d.w3), currentPtr, numLayers * modelConfig->dim * modelConfig->feedForwardDim * sizeof(float), hipMemcpyHostToDevice);
+    deviceMallocAndCopy(reinterpret_cast<void **>(&w_d.w3), currentPtr, numLayers * modelConfig->dim * modelConfig->feedForwardDim * sizeof(float), DeviceCopyKind::HostToDevice);
     currentPtr += numLayers * modelConfig->dim * modelConfig->feedForwardDim;
 
-    hipMallocAndCopy(reinterpret_cast<void **>(&w_d.rmsFinalWeight), currentPtr, modelConfig->dim * sizeof(float), hipMemcpyHostToDevice);
+    deviceMallocAndCopy(reinterpret_cast<void **>(&w_d.rmsFinalWeight), currentPtr, modelConfig->dim * sizeof(float), DeviceCopyKind::HostToDevice);
     currentPtr += modelConfig->dim;
 
     std::cout << "[INFO:] sharedWeights=" << sharedWeights << std::endl;
     if (!sharedWeights)
     {
-        hipMallocAndCopy(reinterpret_cast<void **>(&w_d.wcls), currentPtr, modelConfig->vocabSize * modelConfig->dim * sizeof(float), hipMemcpyHostToDevice);
+        deviceMallocAndCopy(reinterpret_cast<void **>(&w_d.wcls), currentPtr, modelConfig->vocabSize * modelConfig->dim * sizeof(float), DeviceCopyKind::HostToDevice);
         std::cout << "[INFO:] sharedWeights copied!" << sharedWeights << std::endl;
     }
     else
@@ -504,10 +488,9 @@ void CModel::mapWeightsFast(const CModelConfig *cfg,
     size_t totalBytes = totalElems * sizeof(float);
 
     float *d_base = nullptr;
-    HIP_CHECK(hipMalloc(&d_base, totalBytes));
+    Device::malloc(&d_base, totalElems);
 
-    HIP_CHECK(hipMemcpyAsync(d_base, h_ptr, totalBytes,
-                             hipMemcpyHostToDevice, 0));
+    Device::copyAsync(d_base, h_ptr, totalBytes, DeviceCopyKind::HostToDevice);
 
     auto advance = [&](size_t elems) -> float *
     {
@@ -538,6 +521,6 @@ void CModel::mapWeightsFast(const CModelConfig *cfg,
         w_d.wcls = w_d.tokenEmbeddingTable;
     }
 
-    HIP_CHECK(hipDeviceSynchronize());
+    Device::synchronize();
     printMemoryUsage("[INFO] mapWeightsFast done");
 }

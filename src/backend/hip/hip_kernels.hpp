@@ -14,7 +14,7 @@ __global__ void weightedV_elementwise_kernel(
     int pos,
     int kvDim,
     int headSize);
-__global__ void swiGLLUFunc_kernel(float *headOutput, float *value, int hiddenDim);
+__global__ void swiGLLU_kernel(float *headOutput, float *value, int hiddenDim);
 
 __device__ void softmax_kernel(float *att, int len);
 __global__ void multi_head_attention_kernel(

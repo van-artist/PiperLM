@@ -1,7 +1,6 @@
 #ifndef MODEL_HPP
 #define MODEL_HPP
 
-#include "tokenizer.hpp"
 #include "modelConfig.hpp"
 #include <cstdint>
 #include <unistd.h>
@@ -9,6 +8,7 @@
 
 #include "../infer/runState.hpp"
 #include "../backend/backend.hpp"
+#include "../tokenizer/tokenizer.hpp"
 #include "weights.hpp"
 
 class CModel
