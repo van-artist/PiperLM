@@ -4,9 +4,9 @@
 #include <cstdlib>
 #include <iostream>
 
-CSampler::CSampler() {};
+Sampler::Sampler() {};
 
-CSampler::~CSampler()
+Sampler::~Sampler()
 {
     if (this->candidates != NULL)
         delete[] this->candidates;
@@ -90,7 +90,7 @@ int TopPSample(float *probabilities, int size, float topP, Candidate *candidates
     return candidates[lastIndex].tokenIndex;
 }
 
-void CSampler::initializeSampler(int vocabSize, float temperature, float topP, unsigned long long rngSeed)
+void Sampler::initializeSampler(int vocabSize, float temperature, float topP, unsigned long long rngSeed)
 {
     this->vocabSize = vocabSize;
     this->temperature = temperature;
@@ -133,7 +133,7 @@ void softmax_cpu(float *logits, int size)
     }
 }
 
-int CSampler::sample(float *logits)
+int Sampler::sample(float *logits)
 {
     int next;
     next = GreedySample(logits, this->vocabSize);

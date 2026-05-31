@@ -6,7 +6,7 @@ struct Candidate {
     int tokenIndex;
 };
 
-class CSampler{
+class Sampler{
 public:
     int vocabSize;
     Candidate* candidates; // 在 top-p 采样中使用的缓冲区
@@ -14,8 +14,8 @@ public:
     float temperature;
     float topP;
     unsigned long long rngState;
-    CSampler();
-    ~CSampler();
+    Sampler();
+    ~Sampler();
     void initializeSampler(int vocabSize, float temperature, float topP, unsigned long long rngSeed);
     void freeSampler();
     int sample(float *logits);

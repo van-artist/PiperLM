@@ -1,9 +1,9 @@
 #include "modelConfig.hpp"
-CModelConfig::CModelConfig() {
+ModelConfig::ModelConfig() {
 
 }
 
-CModelConfig::CModelConfig(int dim, int feedForwardDim, int numLayers, int numHeads, 
+ModelConfig::ModelConfig(int dim, int feedForwardDim, int numLayers, int numHeads, 
     int numKvHeads, int vocabSize, int maxSeqLen) {
     this->dim = dim;
     this->feedForwardDim = feedForwardDim;
@@ -14,6 +14,6 @@ CModelConfig::CModelConfig(int dim, int feedForwardDim, int numLayers, int numHe
     this->maxSeqLen = maxSeqLen;
 }
 
-CModelConfig::~CModelConfig() {
+ModelConfig::~ModelConfig() {
 
 }

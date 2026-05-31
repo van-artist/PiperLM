@@ -21,7 +21,7 @@ namespace
         return hipMemcpyDefault;
     }
 
-    class CHipDeviceRuntime : public IDeviceRuntime
+    class HipDeviceRuntime : public IDeviceRuntime
     {
     public:
         void malloc(void **ptr, size_t bytes) override
@@ -57,7 +57,7 @@ namespace
         }
     };
 
-    CHipDeviceRuntime g_hipRuntime;
+    HipDeviceRuntime g_hipRuntime;
 }
 
 void registerHipDeviceRuntime()

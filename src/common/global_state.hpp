@@ -11,12 +11,14 @@ enum ModelType
 
 enum BackendType
 {
-    HIP = 0
+    HIP = 0,
+    CPU = 1
 };
 
 enum DeviceType
 {
-    DEVICE_HIP = 0
+    DEVICE_HIP = 0,
+    DEVICE_CPU = 1
 };
 
 class GlobalState

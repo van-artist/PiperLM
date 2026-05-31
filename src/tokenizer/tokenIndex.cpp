@@ -1,8 +1,8 @@
 #include "tokenIndex.hpp"
 
-CTokenIndex::CTokenIndex() : token(nullptr), id(0) {}  
+TokenIndex::TokenIndex() : token(nullptr), id(0) {}  
 
-CTokenIndex::CTokenIndex(const char* initToken) : id(0)
+TokenIndex::TokenIndex(const char* initToken) : id(0)
 {
     if (initToken) {
         token = new char[strlen(initToken) + 1];  
@@ -12,7 +12,7 @@ CTokenIndex::CTokenIndex(const char* initToken) : id(0)
     }
 }
 
-CTokenIndex::~CTokenIndex() 
+TokenIndex::~TokenIndex() 
 {
     delete[] token; 
 }

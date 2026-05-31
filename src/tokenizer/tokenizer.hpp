@@ -5,17 +5,17 @@
 
 #include <string>
 
-class CTokenizer
+class Tokenizer
 {
 public:
     char** vocab;
     float* vocabScores;
-    CTokenIndex *vocabSortedList;
+    TokenIndex *vocabSortedList;
     int vocabSize;                  // 词汇表大小，
     unsigned int maxTokenLength;    // 最大 token 长度
     unsigned char bytePieces[512]; 
-    CTokenizer(); 
-    ~CTokenizer(); 
+    Tokenizer(); 
+    ~Tokenizer(); 
     void initializeTokenizer(std::string tokenizerPath, int vocabSize);
     void freeTokenizer();
 };

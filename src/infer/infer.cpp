@@ -32,7 +32,7 @@ void printSafeString(const std::string &piece)
     std::cout << piece << std::flush;
 }
 
-void CInfer::build(const InferConfig &config, CBackend &backend)
+void Infer::build(const InferConfig &config, Backend &backend)
 {
     config_ = config;
     backend_ = &backend;
@@ -42,7 +42,7 @@ void CInfer::build(const InferConfig &config, CBackend &backend)
     if (config.modelType == MODEL_LLAMA)
     {
         std::cout << "[INFO:] Initializing model of type: MODEL_LLAMA" << std::endl;
-        model_ = std::make_unique<CTransformer>();
+        model_ = std::make_unique<Transformer>();
         model_->initializeModel(config.modelPath);
         std::cout << "[INFO:] Model initialized successfully." << std::endl;
     }
@@ -52,12 +52,12 @@ void CInfer::build(const InferConfig &config, CBackend &backend)
     }
 
     std::cout << "[INFO:] Initializing tokenizer..." << std::endl;
-    tokenizer_ = std::make_unique<CTokenizer>();
+    tokenizer_ = std::make_unique<Tokenizer>();
     tokenizer_->initializeTokenizer(config.tokenizerPath, model_->config.vocabSize);
     std::cout << "[INFO:] Tokenizer initialized successfully." << std::endl;
 
     std::cout << "[INFO:] Initializing sampler..." << std::endl;
-    sampler_ = std::make_unique<CSampler>();
+    sampler_ = std::make_unique<Sampler>();
     sampler_->initializeSampler(model_->config.vocabSize,
                                 config.temperature,
                                 config.topp,
@@ -66,7 +66,7 @@ void CInfer::build(const InferConfig &config, CBackend &backend)
     std::cout << "Model building completed." << std::endl;
 }
 
-GenerateResult CInfer::generate(const std::string &prompt, const GenerateOptions &options)
+GenerateResult Infer::generate(const std::string &prompt, const GenerateOptions &options)
 {
     if (backend_ == nullptr || model_ == nullptr || tokenizer_ == nullptr || sampler_ == nullptr)
     {

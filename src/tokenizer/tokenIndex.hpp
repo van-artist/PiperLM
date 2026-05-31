@@ -3,15 +3,15 @@
 
 #include <cstring>  
 
-class CTokenIndex
+class TokenIndex
 {
 public:
     char* token;  
     int id;     
 
-    CTokenIndex();  
-    CTokenIndex(const char* initToken); 
-    ~CTokenIndex();  
+    TokenIndex();  
+    TokenIndex(const char* initToken); 
+    ~TokenIndex();  
 };
 
 #endif

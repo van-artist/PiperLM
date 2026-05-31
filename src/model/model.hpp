@@ -11,30 +11,31 @@
 #include "../tokenizer/tokenizer.hpp"
 #include "weights.hpp"
 
-class CModel
+class Model
 {
 public:
-    CModelConfig config;
-    CRunState state;
+    ModelConfig config;
+    RunState state;
     int fd;
     float *data;
     ssize_t fileSize;
 
     Weights w;
     Weights w_d;
-    CModel() = default;
-    ~CModel();
+    Model() = default;
+    ~Model();
 
-    virtual void load(const std::string &checkpointPath, CModelConfig *modelConfig, int *fileDescriptor, float **data, ssize_t *totalFileSize);
-    virtual void encode(CTokenizer *t, std::string text, int8_t bos, int8_t eos, int *tokens, int *nTokens);
-    virtual float *forward(int token, int pos, CBackend *backend);
-    virtual char *decode(CTokenizer *t, int prevToken, int token);
+    virtual void load(const std::string &checkpointPath, ModelConfig *modelConfig, int *fileDescriptor, float **data, ssize_t *totalFileSize);
+    virtual void encode(Tokenizer *t, std::string text, int8_t bos, int8_t eos, int *tokens, int *nTokens);
+    virtual float *forward(int token, int pos, Backend *backend);
+    virtual char *decode(Tokenizer *t, int prevToken, int token);
     virtual void initializeModel(const std::string checkpointPath);
-    virtual void mapWeights(CModelConfig *modelConfig, float *ptr, int sharedWeights);
+    virtual void mapWeights(ModelConfig *modelConfig, float *ptr, int sharedWeights);
     virtual void freeModel();
-    void mapWeightsFast(const CModelConfig* cfg,
-                            const float*        h_ptr,  
-                            bool                sharedWeights);
+    void mapWeightsFast(const ModelConfig *cfg,
+                        const float *h_ptr,
+                        bool sharedWeights,
+                        size_t availableBytes);
 };
 
 #endif

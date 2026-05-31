@@ -6,11 +6,11 @@
 
 #include "../backend.hpp"
 
-class CHipBackend : public CBackend
+class HipBackend : public Backend
 {
 public:
-    CHipBackend();
-    ~CHipBackend() override;
+    HipBackend();
+    ~HipBackend() override;
 
     void matmul(float *xout, float *x, float *w, int n, int d) override;
     void rmsnorm(float *o, float *x, float *weight, int size) override;

@@ -1,12 +1,11 @@
 // runState.hpp
 #pragma once
 #include "../model/modelConfig.hpp"
-#include <hip/hip_runtime.h>
 
-class CRunState {
+class RunState {
 public:
-    CRunState();
-    ~CRunState();
+    RunState();
+    ~RunState();
 
     float *currentActivation     = nullptr;   // dim
     float *branchActivation      = nullptr;   // dim
@@ -21,6 +20,6 @@ public:
     float *keyCache              = nullptr;   // numLayers * maxSeqLen * kvDim
     float *valueCache            = nullptr;   // 同上
 
-    void allocateMemory(const CModelConfig *cfg);
+    void allocateMemory(const ModelConfig *cfg);
     void deallocateMemory();
 };

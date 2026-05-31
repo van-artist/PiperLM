@@ -11,19 +11,19 @@
 #include "hip_backend.hpp"
 #include "hip_kernels.hpp"
 
-CHipBackend::CHipBackend()
+HipBackend::HipBackend()
 {
     HIPBLAS_CHECK(hipblasCreate(&handle_));
     Device::malloc(&d_rms_sum, 1);
 }
 
-CHipBackend::~CHipBackend()
+HipBackend::~HipBackend()
 {
     Device::free(d_rms_sum);
     HIPBLAS_CHECK(hipblasDestroy(handle_));
 }
 
-void CHipBackend::matmul(float *o, float *x, float *w, int n, int d)
+void HipBackend::matmul(float *o, float *x, float *w, int n, int d)
 {
     if (n == 0 || d == 0)
         return;
@@ -51,14 +51,14 @@ void CHipBackend::matmul(float *o, float *x, float *w, int n, int d)
     );
 }
 
-void CHipBackend::rmsnorm(float *o, float *x, float *weight, int size)
+void HipBackend::rmsnorm(float *o, float *x, float *weight, int size)
 {
     int threads = 256;
     int blocks = 1;
     rmsnorm_kernel<<<blocks, threads>>>(o, x, weight, size);
 }
 
-void CHipBackend::axpy(float *y, float *x, float factor, int dim)
+void HipBackend::axpy(float *y, float *x, float factor, int dim)
 {
     if (dim <= 0)
         return;
@@ -74,7 +74,7 @@ void CHipBackend::axpy(float *y, float *x, float factor, int dim)
     }
 }
 
-void CHipBackend::dot(float *result, float *x1, float *x2, int dim)
+void HipBackend::dot(float *result, float *x1, float *x2, int dim)
 {
     if (dim <= 0)
     {
@@ -84,21 +84,21 @@ void CHipBackend::dot(float *result, float *x1, float *x2, int dim)
 
     HIPBLAS_CHECK(hipblasSdot(handle_, dim, x1, 1, x2, 1, result));
 }
-void CHipBackend::ropeEncoding(float *q, float *k, int headSize, int position, int dim, int kvDim)
+void HipBackend::ropeEncoding(float *q, float *k, int headSize, int position, int dim, int kvDim)
 {
     int blockSize = 256;
     int numBlocks = (dim + blockSize - 1) / blockSize;
     ropeEncoding_kernel<<<numBlocks, blockSize>>>(q, k, headSize, position, dim, kvDim);
 }
 
-void CHipBackend::gemvQkSeq(float *q, float *key, float *attentionScores, int pos, int kvDim, int headSize)
+void HipBackend::gemvQkSeq(float *q, float *key, float *attentionScores, int pos, int kvDim, int headSize)
 {
     int blockSize = 256;
     int numBlocks = (pos + blockSize - 1) / blockSize;
     gemvQkSeq_kernel<<<numBlocks, blockSize>>>(q, key, attentionScores, pos, kvDim, headSize);
 }
 
-void CHipBackend::weightedV(
+void HipBackend::weightedV(
     float *headOutput,
     float *value,
     float *attentionScores,
@@ -116,19 +116,19 @@ void CHipBackend::weightedV(
         headSize);
 }
 
-void CHipBackend::swiGLLU(float *headOutput, float *value, int hiddenDim)
+void HipBackend::swiGLLU(float *headOutput, float *value, int hiddenDim)
 {
     int blockSize = 256;
     int numBlocks = (hiddenDim + blockSize - 1) / blockSize;
     swiGLLU_kernel<<<numBlocks, blockSize>>>(headOutput, value, hiddenDim);
 }
 
-void CHipBackend::copyLogitsToHost(float *dst, const float *src, size_t bytes)
+void HipBackend::copyLogitsToHost(float *dst, const float *src, size_t bytes)
 {
     Device::copy(dst, src, bytes, DeviceCopyKind::DeviceToHost);
 }
 
-void CHipBackend::multiHeadAttention(
+void HipBackend::multiHeadAttention(
     int pos,
     int seqLen,
     int nHeads,

@@ -6,6 +6,6 @@
 #include <fcntl.h>
 #include <sys/mman.h>
 
-CTransformer::CTransformer() {}
+Transformer::Transformer() {}
 
-CTransformer::~CTransformer() {}
+Transformer::~Transformer() {}

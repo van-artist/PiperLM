@@ -4,34 +4,17 @@
 #include <fstream>
 #include <memory>
 #include <stdexcept>
-#include "backend/hip/hip_backend.hpp"
+#include "backend/backend_registry.hpp"
 #include "common/global_state.hpp"
-#include "device/hip/hip_device.hpp"
 #include "./infer/infer.hpp"
 
-void initializeDevice(DeviceType deviceType)
+std::unique_ptr<Backend> initializeBackend(BackendType backendType)
 {
-    if (deviceType == DeviceType::DEVICE_HIP)
-    {
-        std::cout << "[INFO:] Registering HIP device runtime." << std::endl;
-        registerHipDeviceRuntime();
-        return;
-    }
-
-    std::cerr << "[ERROR:] Unsupported device type." << std::endl;
-    exit(1);
-}
-
-std::unique_ptr<CBackend> initializeBackend(BackendType backendType)
-{
-    if (backendType == BackendType::HIP)
-    {
-        std::cout << "[INFO:] Initializing HIP backend." << std::endl;
-        return std::unique_ptr<CBackend>(new CHipBackend());
-    }
-
-    std::cerr << "[ERROR:] Unsupported backend type." << std::endl;
-    exit(1);
+    const BackendEntry &backend = BackendRegistry::findByType(backendType);
+    std::cout << "[INFO:] Registering " << backend.name << " device runtime." << std::endl;
+    backend.initializeDevice();
+    std::cout << "[INFO:] Initializing " << backend.name << " backend." << std::endl;
+    return backend.createBackend();
 }
 
 void parse(int argc, char *argv[], GlobalState &state)
@@ -124,15 +107,14 @@ int main(int argc, char *argv[])
     state.reset();
     parse(argc, argv, state);
 
-    initializeDevice(state.deviceType);
-    std::unique_ptr<CBackend> backend = initializeBackend(state.backendType);
+    std::unique_ptr<Backend> backend = initializeBackend(state.backendType);
 
     InferConfig inferConfig;
     inferConfig.modelPath = state.modelPath;
     inferConfig.tokenizerPath = state.tokenizerPath;
     inferConfig.modelType = state.modelType;
 
-    CInfer infer;
+    Infer infer;
     infer.build(inferConfig, *backend);
     int totalTokens = 0;
     long totalTimeMs = 0;

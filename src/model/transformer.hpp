@@ -1,5 +1,5 @@
-#ifndef CTRANSFORMER_HPP
-#define CTRANSFORMER_HPP
+#ifndef TRANSFORMER_HPP
+#define TRANSFORMER_HPP
 
 #include "model.hpp"
 #include "modelConfig.hpp"
@@ -7,10 +7,10 @@
 #include <unistd.h>
 #include <string>
 
-class CTransformer:public CModel{
+class Transformer:public Model{
 public:
-    CTransformer();
-    ~CTransformer(); 
+    Transformer();
+    ~Transformer(); 
 };
 
 #endif

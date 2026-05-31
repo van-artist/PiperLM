@@ -11,6 +11,7 @@
 #include <iostream>
 #include <fstream>
 #include <fcntl.h>
+#include <stdexcept>
 #include <sys/mman.h>
 
 void printMemoryUsage(const char *label)
@@ -20,24 +21,24 @@ void printMemoryUsage(const char *label)
               << " MB, Total memory = " << info.totalBytes / 1024 / 1024 << " MB\n";
 }
 
-CModel::~CModel()
+Model::~Model()
 {
     freeModel();
 }
 
 int compareTokens(const void *a, const void *b)
 {
-    return strcmp(static_cast<const CTokenIndex *>(a)->token, static_cast<const CTokenIndex *>(b)->token);
+    return strcmp(static_cast<const TokenIndex *>(a)->token, static_cast<const TokenIndex *>(b)->token);
 }
 
-int getTokenIndex(const char *str, CTokenIndex *vocabSortedList, int vocabSize)
+int getTokenIndex(const char *str, TokenIndex *vocabSortedList, int vocabSize)
 {
-    CTokenIndex tok{str};
-    CTokenIndex *res = static_cast<CTokenIndex *>(bsearch(&tok, vocabSortedList, vocabSize, sizeof(CTokenIndex), compareTokens));
+    TokenIndex tok{str};
+    TokenIndex *res = static_cast<TokenIndex *>(bsearch(&tok, vocabSortedList, vocabSize, sizeof(TokenIndex), compareTokens));
     return res != nullptr ? res->id : -1;
 }
 
-void CModel::encode(CTokenizer *tokenizer, std::string text, int8_t bos, int8_t eos, int *tokens, int *numTokens)
+void Model::encode(Tokenizer *tokenizer, std::string text, int8_t bos, int8_t eos, int *tokens, int *numTokens)
 {
     if (text.empty())
     {
@@ -53,13 +54,13 @@ void CModel::encode(CTokenizer *tokenizer, std::string text, int8_t bos, int8_t 
     }
     if (tokenizer->vocabSortedList == nullptr)
     {
-        tokenizer->vocabSortedList = static_cast<CTokenIndex *>(malloc(tokenizer->vocabSize * sizeof(CTokenIndex)));
+        tokenizer->vocabSortedList = static_cast<TokenIndex *>(malloc(tokenizer->vocabSize * sizeof(TokenIndex)));
         for (int i = 0; i < tokenizer->vocabSize; i++)
         {
             tokenizer->vocabSortedList[i].token = tokenizer->vocab[i];
             tokenizer->vocabSortedList[i].id = i;
         }
-        qsort(tokenizer->vocabSortedList, tokenizer->vocabSize, sizeof(CTokenIndex), compareTokens);
+        qsort(tokenizer->vocabSortedList, tokenizer->vocabSize, sizeof(TokenIndex), compareTokens);
     }
 
     char *strBuffer = static_cast<char *>(malloc((tokenizer->maxTokenLength * 2 + 1 + 2) * sizeof(char)));
@@ -147,7 +148,7 @@ void CModel::encode(CTokenizer *tokenizer, std::string text, int8_t bos, int8_t 
     delete[] strBuffer;
 }
 
-char *CModel::decode(CTokenizer *tokenizer, int previousToken, int token)
+char *Model::decode(Tokenizer *tokenizer, int previousToken, int token)
 {
     char *piece = tokenizer->vocab[token];
 
@@ -163,7 +164,7 @@ char *CModel::decode(CTokenizer *tokenizer, int previousToken, int token)
     return piece;
 }
 
-void CModel::load(const std::string &checkpointPath, CModelConfig *modelConfig, int *fileDescriptor, float **data, ssize_t *totalFileSize)
+void Model::load(const std::string &checkpointPath, ModelConfig *modelConfig, int *fileDescriptor, float **data, ssize_t *totalFileSize)
 {
     std::cout << "[INFO:] Starting to load checkpoint file from: " << checkpointPath << std::endl;
 
@@ -182,7 +183,7 @@ void CModel::load(const std::string &checkpointPath, CModelConfig *modelConfig, 
 
     // Step 3: Read the model configuration
     std::cout << "[INFO:] Reading model configuration..." << std::endl;
-    fileStream.read(reinterpret_cast<char *>(modelConfig), sizeof(CModelConfig));
+    fileStream.read(reinterpret_cast<char *>(modelConfig), sizeof(ModelConfig));
     if (!fileStream)
     {
         std::cerr << "[ERROR:] Unable to read model config" << std::endl;
@@ -221,16 +222,17 @@ void CModel::load(const std::string &checkpointPath, CModelConfig *modelConfig, 
     std::cout << "[INFO:] Memory-mapping completed." << std::endl;
 
     // Step 8: Map the weights to memory
-    constexpr uint64_t configSizeInFloats = sizeof(CModelConfig) / sizeof(float);
+    constexpr uint64_t configSizeInFloats = sizeof(ModelConfig) / sizeof(float);
     float *weightsPtr = *data + configSizeInFloats;
 
     // Step 9: Load the weights into the model
     std::cout << "[INFO:] Mapping weights..." << std::endl;
-    mapWeightsFast(modelConfig, weightsPtr, sharedWeights);
+    const size_t availableWeightBytes = *totalFileSize - sizeof(ModelConfig);
+    mapWeightsFast(modelConfig, weightsPtr, sharedWeights, availableWeightBytes);
     std::cout << "[INFO:] Weights mapping completed." << std::endl;
 }
 
-void CModel::initializeModel(const std::string checkpointPath)
+void Model::initializeModel(const std::string checkpointPath)
 {
     std::cout << "[INFO:] Initializing model with checkpoint: " << checkpointPath << std::endl;
     load(checkpointPath, &config, &fd, &data, &fileSize);
@@ -241,7 +243,7 @@ void CModel::initializeModel(const std::string checkpointPath)
     std::cout << "[INFO:] Memory allocated for model state." << std::endl;
 }
 
-void CModel::freeModel()
+void Model::freeModel()
 {
 
     if (data != MAP_FAILED)
@@ -257,10 +259,10 @@ void CModel::freeModel()
     state.deallocateMemory();
 }
 
-float *CModel::forward(int token, int pos, CBackend *backend)
+float *Model::forward(int token, int pos, Backend *backend)
 {
-    CModelConfig *config = &this->config;
-    CRunState *state = &this->state;
+    ModelConfig *config = &this->config;
+    RunState *state = &this->state;
 
     // 基本维度
     const int embeddingDim = config->dim;
@@ -411,7 +413,7 @@ inline void deviceMallocAndCopy(void **devicePtr, const void *hostPtr, size_t si
     Device::synchronize();
 }
 
-void CModel::mapWeights(CModelConfig *modelConfig, float *ptr, int sharedWeights)
+void Model::mapWeights(ModelConfig *modelConfig, float *ptr, int sharedWeights)
 {
     const int headSize = modelConfig->dim / modelConfig->numHeads;
     const uint64_t numLayers = modelConfig->numLayers;
@@ -465,9 +467,10 @@ void CModel::mapWeights(CModelConfig *modelConfig, float *ptr, int sharedWeights
     printMemoryUsage("[INFO:] End of mapWeights");
 }
 
-void CModel::mapWeightsFast(const CModelConfig *cfg,
+void Model::mapWeightsFast(const ModelConfig *cfg,
                             const float *h_ptr,
-                            bool sharedWeights)
+                            bool sharedWeights,
+                            size_t availableBytes)
 {
     const int headSize = cfg->dim / cfg->numHeads;
     const uint64_t nL = cfg->numLayers;
@@ -486,17 +489,24 @@ void CModel::mapWeightsFast(const CModelConfig *cfg,
         + (!sharedWeights ? (size_t)cfg->vocabSize * cfg->dim : 0); // Wcls
 
     size_t totalBytes = totalElems * sizeof(float);
+    if (totalBytes > availableBytes)
+    {
+        throw std::runtime_error(
+            "Checkpoint is too small for model config: need " +
+            std::to_string(totalBytes) + " bytes of weights, only " +
+            std::to_string(availableBytes) + " bytes available.");
+    }
 
     float *d_base = nullptr;
-    Device::malloc(&d_base, totalElems);
+    Device::malloc(reinterpret_cast<void **>(&d_base), totalBytes);
 
     Device::copyAsync(d_base, h_ptr, totalBytes, DeviceCopyKind::HostToDevice);
 
+    size_t offset = 0;
     auto advance = [&](size_t elems) -> float *
     {
-        static size_t off = 0;
-        float *p = d_base + off;
-        off += elems;
+        float *p = d_base + offset;
+        offset += elems;
         return p;
     };
 

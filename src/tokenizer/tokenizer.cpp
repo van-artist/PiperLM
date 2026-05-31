@@ -5,7 +5,7 @@
 #include <string>
 #include <iostream>
 
-CTokenizer::CTokenizer()
+Tokenizer::Tokenizer()
 {
     this->vocab = nullptr;
     this->vocabScores = nullptr;
@@ -15,7 +15,7 @@ CTokenizer::CTokenizer()
     memset(this->bytePieces, 0, sizeof(this->bytePieces));
 }
 
-CTokenizer::~CTokenizer()
+Tokenizer::~Tokenizer()
 {
     if (this->vocab)
     {
@@ -28,7 +28,7 @@ CTokenizer::~CTokenizer()
     delete[] this->vocabScores;
     delete this->vocabSortedList;
 }
-void CTokenizer::initializeTokenizer(std::string tokenizerPath, int vocabSize)
+void Tokenizer::initializeTokenizer(std::string tokenizerPath, int vocabSize)
 {
     this->vocabSize = vocabSize;
     this->vocab = new char *[vocabSize];
@@ -79,7 +79,7 @@ void CTokenizer::initializeTokenizer(std::string tokenizerPath, int vocabSize)
 
     fclose(file);
 }
-void CTokenizer::freeTokenizer()
+void Tokenizer::freeTokenizer()
 {
     for (int i = 0; i < vocabSize; ++i)
     {

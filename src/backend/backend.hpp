@@ -3,10 +3,10 @@
 
 #include <cstddef>
 
-class CBackend
+class Backend
 {
 public:
-    virtual ~CBackend() = default;
+    virtual ~Backend() = default;
 
     virtual void matmul(float *xout, float *x, float *w, int n, int d) = 0;
     virtual void rmsnorm(float *o, float *x, float *weight, int size) = 0;

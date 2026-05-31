@@ -2,10 +2,10 @@
 #include "../device/device.hpp"
 #include <iostream>
 
-CRunState::CRunState() {};
-CRunState::~CRunState() {};
+RunState::RunState() {};
+RunState::~RunState() {};
 
-void CRunState::allocateMemory(const CModelConfig *cfg)
+void RunState::allocateMemory(const ModelConfig *cfg)
 {
     const size_t dim = cfg->dim;
     const size_t kvDim = (cfg->dim * cfg->numKvHeads) / cfg->numHeads;
@@ -32,7 +32,7 @@ void CRunState::allocateMemory(const CModelConfig *cfg)
     deviceAlloc(&valueCache, cfg->numLayers * kvPerLayer);
 }
 
-void CRunState::deallocateMemory()
+void RunState::deallocateMemory()
 {
     auto deviceFree = [](float *ptr)
     {

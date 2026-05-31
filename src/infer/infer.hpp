@@ -36,26 +36,26 @@ struct GenerateResult
     long elapsedMs = 0;
 };
 
-class CInfer
+class Infer
 {
 public:
-    CInfer() = default;
-    ~CInfer() = default;
+    Infer() = default;
+    ~Infer() = default;
 
-    CInfer(const CInfer &) = delete;
-    CInfer &operator=(const CInfer &) = delete;
+    Infer(const Infer &) = delete;
+    Infer &operator=(const Infer &) = delete;
 
-    void build(const InferConfig &config, CBackend &backend);
+    void build(const InferConfig &config, Backend &backend);
     GenerateResult generate(const std::string &prompt, const GenerateOptions &options = {});
 
 private:
     InferConfig config_;
 
-    CBackend *backend_ = nullptr;
+    Backend *backend_ = nullptr;
 
-    std::unique_ptr<CModel> model_;
-    std::unique_ptr<CTokenizer> tokenizer_;
-    std::unique_ptr<CSampler> sampler_;
+    std::unique_ptr<Model> model_;
+    std::unique_ptr<Tokenizer> tokenizer_;
+    std::unique_ptr<Sampler> sampler_;
 };
 
 #endif
