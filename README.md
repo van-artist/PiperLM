@@ -16,6 +16,13 @@ cmake -S . -B build-hip -DPIPER_ENABLE_CPU=ON -DPIPER_ENABLE_HIP=ON
 cmake --build build-hip
 ```
 
+华为 CANN/NPU 平台：
+
+```bash
+cmake -S . -B build-cann -DPIPER_ENABLE_CPU=OFF -DPIPER_ENABLE_HIP=OFF -DPIPER_ENABLE_CANN=ON -DCANN_ROOT=/usr/local/Ascend/ascend-toolkit/latest
+cmake --build build-cann
+```
+
 ## 运行
 
 1. Usage
@@ -34,7 +41,7 @@ cmake --build build-hip
 
 - 模型类型（可选）：指定使用的模型类型，如 llama。
 
-- 后端类型（可选）：指定使用的后端，如 hip 或 cpu。
+- 后端类型（可选）：指定使用的后端，如 hip、cpu 或 cann。
 
 2. 示例
 

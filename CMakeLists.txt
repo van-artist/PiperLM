@@ -4,9 +4,10 @@ project(PiperLM LANGUAGES CXX)
 
 option(PIPER_ENABLE_CPU "Build the CPU device/runtime backend" ON)
 option(PIPER_ENABLE_HIP "Build the HIP device/runtime backend" OFF)
+option(PIPER_ENABLE_CANN "Build the Huawei CANN device/runtime backend" OFF)
 option(PIPER_CPU_ENABLE_BLAS "Use CBLAS in the CPU backend when available" ON)
 
-if(NOT PIPER_ENABLE_CPU AND NOT PIPER_ENABLE_HIP)
+if(NOT PIPER_ENABLE_CPU AND NOT PIPER_ENABLE_HIP AND NOT PIPER_ENABLE_CANN)
     message(FATAL_ERROR "At least one backend must be enabled.")
 endif()
 
@@ -71,6 +72,36 @@ if(PIPER_ENABLE_HIP)
     )
 endif()
 
+if(PIPER_ENABLE_CANN)
+    set(CANN_ROOT "" CACHE PATH "Huawei CANN toolkit root, for example /usr/local/Ascend/ascend-toolkit/latest")
+
+    find_path(CANN_INCLUDE_DIR
+        NAMES acl/acl.h
+        HINTS
+            ${CANN_ROOT}
+            $ENV{ASCEND_TOOLKIT_HOME}
+            /usr/local/Ascend/ascend-toolkit/latest
+        PATH_SUFFIXES include
+        REQUIRED
+    )
+
+    find_library(CANN_ASCENDCL_LIBRARY
+        NAMES ascendcl
+        HINTS
+            ${CANN_ROOT}
+            $ENV{ASCEND_TOOLKIT_HOME}
+            /usr/local/Ascend/ascend-toolkit/latest
+        PATH_SUFFIXES lib64 lib
+        REQUIRED
+    )
+
+    list(APPEND PIPER_SOURCES
+        src/backend/cann/cann_backend.cpp
+        src/backend/cann/cann_backend_registration.cpp
+        src/device/cann/cann_device.cpp
+    )
+endif()
+
 add_executable(muduo ${PIPER_SOURCES})
 
 target_include_directories(muduo PRIVATE
@@ -83,6 +114,11 @@ target_include_directories(muduo PRIVATE
 
 if(PIPER_ENABLE_HIP)
     target_link_libraries(muduo PRIVATE hip::hipblas)
+endif()
+
+if(PIPER_ENABLE_CANN)
+    target_include_directories(muduo PRIVATE ${CANN_INCLUDE_DIR})
+    target_link_libraries(muduo PRIVATE ${CANN_ASCENDCL_LIBRARY})
 endif()
 
 if(PIPER_CPU_USE_CBLAS)
