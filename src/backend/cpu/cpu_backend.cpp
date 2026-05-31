@@ -4,6 +4,14 @@
 #include <cmath>
 #include <cstring>
 
+#ifdef PIPER_CPU_USE_CBLAS
+#ifdef PIPER_CPU_USE_ACCELERATE
+#include <Accelerate/Accelerate.h>
+#else
+#include <cblas.h>
+#endif
+#endif
+
 namespace
 {
 void softmax(float *values, int size)
@@ -31,6 +39,20 @@ void softmax(float *values, int size)
 
 void CpuBackend::matmul(float *out, float *x, float *w, int n, int d)
 {
+#ifdef PIPER_CPU_USE_CBLAS
+    cblas_sgemv(CblasRowMajor,
+                CblasNoTrans,
+                d,
+                n,
+                1.0f,
+                w,
+                n,
+                x,
+                1,
+                0.0f,
+                out,
+                1);
+#else
     for (int row = 0; row < d; ++row)
     {
         float sum = 0.0f;
@@ -41,6 +63,7 @@ void CpuBackend::matmul(float *out, float *x, float *w, int n, int d)
         }
         out[row] = sum;
     }
+#endif
 }
 
 void CpuBackend::rmsnorm(float *out, float *x, float *weight, int size)
@@ -60,20 +83,28 @@ void CpuBackend::rmsnorm(float *out, float *x, float *weight, int size)
 
 void CpuBackend::axpy(float *y, float *x, float factor, int dim)
 {
+#ifdef PIPER_CPU_USE_CBLAS
+    cblas_saxpy(dim, factor, x, 1, y, 1);
+#else
     for (int i = 0; i < dim; ++i)
     {
         y[i] += factor * x[i];
     }
+#endif
 }
 
 void CpuBackend::dot(float *result, float *x1, float *x2, int dim)
 {
+#ifdef PIPER_CPU_USE_CBLAS
+    *result = cblas_sdot(dim, x1, 1, x2, 1);
+#else
     float sum = 0.0f;
     for (int i = 0; i < dim; ++i)
     {
         sum += x1[i] * x2[i];
     }
     *result = sum;
+#endif
 }
 
 void CpuBackend::ropeEncoding(float *q, float *k, int headSize, int position, int dim, int kvDim)

@@ -4,6 +4,7 @@ project(PiperLM LANGUAGES CXX)
 
 option(PIPER_ENABLE_CPU "Build the CPU device/runtime backend" ON)
 option(PIPER_ENABLE_HIP "Build the HIP device/runtime backend" OFF)
+option(PIPER_CPU_ENABLE_BLAS "Use CBLAS in the CPU backend when available" ON)
 
 if(NOT PIPER_ENABLE_CPU AND NOT PIPER_ENABLE_HIP)
     message(FATAL_ERROR "At least one backend must be enabled.")
@@ -34,6 +35,20 @@ if(PIPER_ENABLE_CPU)
         src/backend/cpu/cpu_backend_registration.cpp
         src/device/cpu/cpu_device.cpp
     )
+endif()
+
+if(PIPER_ENABLE_CPU AND PIPER_CPU_ENABLE_BLAS)
+    include(CheckIncludeFileCXX)
+    find_package(BLAS)
+    check_include_file_cxx(cblas.h PIPER_HAS_CBLAS_H)
+    check_include_file_cxx(Accelerate/Accelerate.h PIPER_HAS_ACCELERATE_H)
+    if(BLAS_FOUND AND (PIPER_HAS_CBLAS_H OR PIPER_HAS_ACCELERATE_H))
+        set(PIPER_CPU_USE_CBLAS ON)
+        message(STATUS "CPU backend: CBLAS enabled")
+    else()
+        set(PIPER_CPU_USE_CBLAS OFF)
+        message(STATUS "CPU backend: CBLAS not found, using built-in kernels")
+    endif()
 endif()
 
 if(PIPER_ENABLE_HIP)
@@ -68,4 +83,12 @@ target_include_directories(muduo PRIVATE
 
 if(PIPER_ENABLE_HIP)
     target_link_libraries(muduo PRIVATE hip::hipblas)
+endif()
+
+if(PIPER_CPU_USE_CBLAS)
+    target_compile_definitions(muduo PRIVATE PIPER_CPU_USE_CBLAS=1)
+    if(PIPER_HAS_ACCELERATE_H AND NOT PIPER_HAS_CBLAS_H)
+        target_compile_definitions(muduo PRIVATE PIPER_CPU_USE_ACCELERATE=1)
+    endif()
+    target_link_libraries(muduo PRIVATE BLAS::BLAS)
 endif()
