@@ -1,43 +1,55 @@
-# muduo
+# PiperLM
 
-## 编译：
+PiperLM is a C++17 inference project for HIP devices. It contains two independent
+engines with separate model formats, tokenizers and memory layouts.
 
-```bash
-make clean
-make
+| Target | Workload | Input |
+| --- | --- | --- |
+| `piper-dense` | Single-device Llama-style text generation | Binary checkpoint and tokenizer |
+| `piper-moe` | Two-device Mixtral 8x7B prefill and token inspection | Sharded model directory |
+| `cli_ppl`, `cli_latency` | Perplexity and generation latency on two devices | Model directory and one sequence per line |
+
+## Build
+
+Use Linux, CMake 3.21+, hipcc, hipBLAS and hipCUB. The MoE targets also
+require RCCL and two compatible devices. Load the HIP toolchain in your shell
+so hipcc can find the headers and libraries. Both engines require HIP.
+
+```sh
+cmake -S . -B build -DCMAKE_CXX_COMPILER=hipcc -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j 4
 ```
 
-## 运行
+Alternatively run `make`. Set `-DPIPER_MOE=OFF` for dense only or
+`-DPIPER_DENSE=OFF` for MoE only. Enable `-DPIPER_TESTS=ON` to build
+the standalone diagnostics in `moe/tests`. Use a fresh build directory
+when switching compilers.
 
-1. Usage
+## Generate text
 
-```bash
-./muduo 模型路径 分词器路径 提示词/提示词文件路径 [模型类型] [后端类型]
+```sh
+./build/piper-dense data/stories110M.bin data/tokenizer.bin "Once upon a time"
 ```
 
-参数说明：
+The third argument can also be a text file with one prompt per line.
+The decoder streams tokens and prints aggregate throughput. Inspect the
+binary formats with `tools/read_llm.py` and `tools/read_tokenizer.py`.
 
-- 模型路径：模型文件的路径。
+## Inspect and benchmark Mixtral
 
-- 分词器路径：分词器文件的路径。
+Set MODEL to a local directory containing config.json, tokenizer.json,
+model.safetensors.index.json and the referenced weight shards. The loader
+assumes Mixtral 8x7B tensor names and dimensions. The prefill executable
+prints token details and runs a forward pass over the prompt.
 
-- 提示词/提示词文件路径：提供给模型的输入提示，可以是一个文本字符串，也可以是包含多个提示词的文件。
-
-- 模型类型（可选）：指定使用的模型类型，如 llama。
-
-- 后端类型（可选）：指定使用的后端，如 cpu 或 dcu。
-
-2. 示例
-
-```bash
-./muduo data/stories110M.bin data/tokenizer.bin "once upon a time,"
-./muduo data/stories110M.bin data/tokenizer.bin data/input_prompt.txt
+```sh
+MODEL=data/Mixtral-8x7B-v0.1
+./build/piper-moe "$MODEL" 512 "Hello world"
+./build/cli_ppl "$MODEL" 512 data/text.txt
+./build/cli_latency "$MODEL" 512 8 data/text.txt
 ```
 
-3. 任务提交式运行：最终的评分根据此方式运行输出的吞吐量为准
-
-```bash
-sbatch muduo.sh
-```
-
-4. data 部分可以从师大云盘下载：[师大云盘链接](https://pan.bnu.edu.cn/l/t1Yqad)
+Here 512 is the context limit and 8 is the maximum latency batch size.
+For Arrow datasets, install the Python package `datasets` and run
+`python tools/benchmark.py "$MODEL" data/test.arrow`. The script samples
+up to five texts with a fixed seed and runs both benchmark commands.

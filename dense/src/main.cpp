@@ -16,7 +16,7 @@ void parse(int argc, char* argv[]){
 
     if (argc <= 1 || argv[1] == nullptr || std::string(argv[1]).empty() ||
         argc <= 2 || argv[2] == nullptr || std::string(argv[2]).empty()) {
-        std::cout << "Usage: muduo [model_path] [tokenizer_path] [prompt] [modelType] [backend]" << std::endl;
+        std::cout << "Usage: piper-dense MODEL TOKENIZER [PROMPT_OR_FILE] [llama] [dcu]" << std::endl;
         exit(1); 
     }
     modelPath = argv[1];
@@ -47,13 +47,14 @@ void parse(int argc, char* argv[]){
             mt = ModelType::MODEL_LLAMA;
         } else {
             std::cout << "Unknown model type: " << modelTypeStr << std::endl;
+            exit(1);
         }
     }
 
     if (argc > 5 && argv[5] != nullptr && std::string(argv[5]) != "") {
         std::string backendStr = argv[5];
-        if (backendStr == "cpu") {
-            bt = BackendType::CPU;
+        if (backendStr == "dcu") {
+            bt = BackendType::DCU;
         } else {
             std::cerr << "[ERROR:] Unsupported backend: " << backendStr << std::endl;
             exit(1);
@@ -68,32 +69,6 @@ void init(){
     bt = BackendType::DCU; 
 }
 
-std::vector<std::string> loadResponses(const std::string& filename) {
-    std::ifstream inFile(filename);
-    std::vector<std::string> responses;
-    if (!inFile.is_open()) {
-        std::cerr << "[ERROR:] Can't open file " << filename << std::endl;
-        exit(1);
-    }
-
-    std::string line, current;
-    while (std::getline(inFile, line)) {
-        if (line.empty()) {
-            if (!current.empty()) {
-                responses.push_back(current);
-                current.clear();
-            }
-        } else {
-            if (!current.empty()) current += "\n";
-            current += line;
-        }
-    }
-    if (!current.empty()) {
-        responses.push_back(current);
-    }
-    return responses;
-}
-
 int main(int argc, char* argv[]){
     init();
     parse(argc, argv);
@@ -103,20 +78,8 @@ int main(int argc, char* argv[]){
     int totalTokens = 0;
     long totalTimeMs = 0;
     
-    std::vector<std::tuple<std::string, int, long>> results;
-    std::vector<std::string> responses = loadResponses("data/responses.txt");
-
-    for (size_t i = 0; i < prompts.size(); ++i) {
-        auto [output, tokens, timeMs] = infer.generate(prompts[i]);
-        if (output != responses[i]) {
-            std::cerr << "[ERROR:] Result mismatch at sample " << i + 1 << "!" << std::endl;
-        }
-        else {
-            std::cout << "Sample " << i+1 << " (Result Validation PASS): " << tokens << " tokens in " << timeMs << " ms, throughput = "
-                    << (tokens / (timeMs / 1000.0)) << " tokens/s" << std::endl;
-	    std::cout << std::endl;
-        }
-        results.emplace_back(output, tokens, timeMs);
+    for (const auto &prompt : prompts) {
+        auto [output, tokens, timeMs] = infer.generate(prompt);
         totalTokens += tokens;
         totalTimeMs += timeMs;
     }

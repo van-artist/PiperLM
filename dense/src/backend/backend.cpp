@@ -3,7 +3,7 @@
 #include <cstring>
 #include <numeric>
 #include <hip/hip_runtime.h>
-#include <hipblas.h>
+#include <hipblas/hipblas.h>
 #include <iostream>
 #include "backend.hpp"
 #include "dcu_kernels.hpp"
