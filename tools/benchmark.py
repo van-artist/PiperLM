@@ -35,8 +35,8 @@ def main():
         for text in texts:
             print(text.replace("\n", " ").strip(), file=tmp)
         tmp.flush()
-        ppl = run_bin(args.build / "cli_ppl", [args.model, "512", tmp.name])
-        lat = run_bin(args.build / "cli_latency", [args.model, "512", "8", tmp.name])
+        ppl = run_bin(args.build / "piperlm", ["ppl", args.model, "512", tmp.name])
+        lat = run_bin(args.build / "piperlm", ["latency", args.model, "512", "8", tmp.name])
     print(f"Perplexity: {ppl:.4f}")
     print(f"Average Latency: {lat:.4f} seconds per sentence")
 

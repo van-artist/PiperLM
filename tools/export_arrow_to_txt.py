@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# tools/export_arrow_to_txt.py
 # 用法示例：
 # python tools/export_arrow_to_txt.py \
 #   data/wikitext-test.arrow \
@@ -27,7 +26,6 @@ def main():
 
     texts = ds[args.column]
 
-    # 基本清洗：合并换行、strip、过滤空白
     cleaned = []
     for t in texts:
         if not isinstance(t, str):
@@ -38,7 +36,6 @@ def main():
 
     kept = len(cleaned)
 
-    # 选择样本：优先无采样截断；如需随机则 sample
     if args.limit is not None:
         if args.sample:
             random.seed(args.seed)

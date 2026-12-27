@@ -1,4 +1,3 @@
-# compare_qkv_first3.py
 import os
 import glob
 import argparse
@@ -34,7 +33,6 @@ def load_py_matrix(py_dir, L, kind, T, cols):
     返回形状 (T, cols)
     """
     rows = []
-    # 先试按 token
     ok = True
     for t in range(T):
         arr = try_load_py_token(py_dir, L, t, kind, cols)
@@ -45,7 +43,6 @@ def load_py_matrix(py_dir, L, kind, T, cols):
     if ok and rows:
         return np.stack(rows, axis=0)
 
-    # 再试整块
     cand = [
         os.path.join(py_dir, f"L{L:02d}_{kind}.bin"),
         os.path.join(py_dir, f"L{L:02d}_{kind.upper()}.bin"),
@@ -116,25 +113,22 @@ def main():
     args = ap.parse_args()
 
     T = args.seq_len
-    q_dim = args.n_head * args.head_dim          # 32*128 = 4096
-    kv_dim = args.n_kv_head * args.head_dim      # 8*128 = 1024
+    q_dim = args.n_head * args.head_dim
+    kv_dim = args.n_kv_head * args.head_dim
 
     total_mis = {"q":0, "k":0, "v":0}
 
     print(f"[INFO] Compare first {T} tokens  | q_dim={q_dim} kv_dim={kv_dim}  (atol={args.atol}, rtol={args.rtol})")
 
     for L in range(args.layers):
-        # Q
         q_py  = load_py_matrix(args.py , L, "q", T, q_dim)
         q_cpp = load_cpp_matrix(args.cpp, L, "q", T, q_dim)
         q_m, q_ma, q_mr = compare_block(f"L{L:02d} Q", q_cpp, q_py, args.atol, args.rtol)
 
-        # K
         k_py  = load_py_matrix(args.py , L, "k", T, kv_dim)
         k_cpp = load_cpp_matrix(args.cpp, L, "k", T, kv_dim)
         k_m, k_ma, k_mr = compare_block(f"L{L:02d} K", k_cpp, k_py, args.atol, args.rtol)
 
-        # V
         v_py  = load_py_matrix(args.py , L, "v", T, kv_dim)
         v_cpp = load_cpp_matrix(args.cpp, L, "v", T, kv_dim)
         v_m, v_ma, v_mr = compare_block(f"L{L:02d} V", v_cpp, v_py, args.atol, args.rtol)
