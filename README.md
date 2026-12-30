@@ -9,7 +9,19 @@ engines with separate model formats, tokenizers and memory layouts.
 | `piper-moe` | Two-device Mixtral 8x7B prefill and token inspection | Sharded model directory |
 | `cli_ppl`, `cli_latency` | Perplexity and generation latency on two devices | Model directory and one sequence per line |
 
-## Build
+## Check the project without a GPU
+
+A C++17 compiler and CMake 3.21+ are enough to check the dense header
+layout, MoE defaults and invalid attention head counts. No weights are
+downloaded. This configuration builds metadata libraries and tests only.
+
+```sh
+cmake -S . -B build-host -DPIPER_DENSE=OFF -DPIPER_MOE=OFF
+cmake --build build-host -j 2
+ctest --test-dir build-host --output-on-failure
+```
+
+## Build the HIP engines
 
 Use Linux, CMake 3.21+, hipcc, hipBLAS and hipCUB. The MoE targets also
 require RCCL and two compatible devices. Load the HIP toolchain in your shell
@@ -24,6 +36,13 @@ Alternatively run `make`. Set `-DPIPER_MOE=OFF` for dense only or
 `-DPIPER_DENSE=OFF` for MoE only. Enable `-DPIPER_TESTS=ON` to build
 the standalone diagnostics in `moe/tests`. Use a fresh build directory
 when switching compilers.
+
+The in-tree targets `PiperLM::dense` and `PiperLM::moe` each depend on
+their own host configuration library. Pass `-DPIPER_LM_CLI=OFF` to build
+without commands. With commands enabled, install them using
+`cmake --install build --prefix "$PWD/build/stage"`. Device libraries must
+also be available at runtime. See [CONTRIBUTING.md](CONTRIBUTING.md) for
+module boundaries and validation requirements.
 
 ## Generate text
 

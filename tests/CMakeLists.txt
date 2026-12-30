@@ -1,0 +1,5 @@
+add_executable(test_configs configs.cpp)
+target_link_libraries(test_configs PRIVATE piper_dense_config piper_moe_config)
+add_test(NAME dense_header COMMAND test_configs dense)
+add_test(NAME moe_defaults COMMAND test_configs valid "${CMAKE_CURRENT_SOURCE_DIR}/valid.json")
+add_test(NAME moe_invalid_heads COMMAND test_configs invalid "${CMAKE_CURRENT_SOURCE_DIR}/invalid.json")
