@@ -1,0 +1,20 @@
+name: Host checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        compiler: [g++, clang++]
+    env:
+      CXX: ${{ matrix.compiler }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build-host -DPIPER_DENSE=OFF -DPIPER_MOE=OFF
+      - run: cmake --build build-host --parallel 2
+      - run: ctest --test-dir build-host --output-on-failure
+      - run: python3 -m compileall -q tools

@@ -15,6 +15,7 @@ ModelConfig::ModelConfig()
 }
 
 ModelConfig::ModelConfig(const std::string &config_json_path)
+    : ModelConfig()
 {
     loadFromJsonFile(config_json_path);
 }
